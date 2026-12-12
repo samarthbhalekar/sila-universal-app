@@ -53,7 +53,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sila.universal.SilaApp
 import com.sila.universal.net.PingResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val EXEC_URL = Regex("^https://script\\.google\\.com/(a/macros/[^/]+/|macros/)s/[A-Za-z0-9_-]+/(exec|dev)/?(\\?.*)?$")
 
@@ -167,7 +169,7 @@ fun AddEditProjectScreen(app: SilaApp, projectId: String?, onDone: () -> Unit) {
                             val p = g.projects.save(projectId, name, url, description, icon, color)
                             test?.let { g.projects.setOfflineCapable(p.id, it.offlineCapable) }
                             g.syncNow(p.id)
-                            onDone()
+                            withContext(Dispatchers.Main) { onDone() }   // navigation must run on the main thread
                         }
                     },
                     modifier = Modifier.weight(1f).height(52.dp).testTag("save_project"),

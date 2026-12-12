@@ -59,7 +59,9 @@ import androidx.core.content.ContextCompat
 import com.sila.universal.SilaApp
 import com.sila.universal.data.PHOTO_TOKEN_PREFIX
 import com.sila.universal.sync.SyncWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
@@ -193,7 +195,7 @@ fun OfflineFormScreen(app: SilaApp, projectId: String, entity: String, recordId:
                         g.offline.save(projectId, entity, id, data)
                         app.graph.syncNow(projectId)
                         saving = false
-                        onDone()
+                        withContext(Dispatchers.Main) { onDone() }
                     }
                 },
             ) { Text("Save") }
