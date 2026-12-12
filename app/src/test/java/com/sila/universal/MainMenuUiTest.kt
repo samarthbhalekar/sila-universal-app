@@ -61,7 +61,7 @@ class MainMenuUiTest {
         rule.onNodeWithTag("field_url").performTextInput("https://example.com/page")
         rule.onNodeWithTag("save_project").performClick()
         waitForText("Expected https://script.google.com")
-        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Cancel").performClick()
         waitForText("All projects (1)")
 
         // ---- edit
