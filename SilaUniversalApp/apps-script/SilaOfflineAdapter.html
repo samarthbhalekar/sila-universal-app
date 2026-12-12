@@ -1,0 +1,141 @@
+<!--
+  SILA OFFLINE ADAPTER v1.0
+  Add this file to your Apps Script project (File ▸ New ▸ HTML, name: SilaOfflineAdapter)
+  and include it once in your main HTML, before your own scripts:
+
+      <?!= silaInclude('SilaOfflineAdapter'); ?>
+
+  (Your doGet must use HtmlService.createTemplateFromFile('Index').evaluate() for <?!= ?> to work.)
+
+  Then, in the forms you want to work offline, replace your google.script.run save call with:
+
+      SilaOffline.save('inspections', formData, { recordId: id, baseVersion: version })
+        .then(function (r) { ... r.queued ? 'Saved offline' : 'Saved' ... })
+        .catch(function (e) { alert(e.message); });
+
+  In a normal browser the adapter just calls the server. Inside the SILA Universal app it
+  queues the record on the phone when the server can't be reached, and the app syncs it later.
+-->
+<script>
+(function () {
+  'use strict';
+  var bridge = window.SilaNativeBridge || null;
+  var seq = 0, waiting = {}, statusListeners = [], lastStatus = { online: navigator.onLine, pending: 0, pendingPhotos: 0 };
+
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+
+  if (bridge) {
+    bridge.addEventListener('message', function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.event === 'status') {
+        lastStatus = m.status;
+        statusListeners.forEach(function (cb) { try { cb(m.status); } catch (e) {} });
+        return;
+      }
+      var w = waiting[m.id]; if (!w) return;
+      delete waiting[m.id];
+      m.ok ? w.resolve(m.result) : w.reject(new Error(m.error));
+    });
+  }
+
+  function callNative(method, args) {
+    return new Promise(function (resolve, reject) {
+      if (!bridge) return reject(new Error('Not running inside SILA Universal app'));
+      var id = ++seq;
+      waiting[id] = { resolve: resolve, reject: reject };
+      bridge.postMessage(JSON.stringify({ id: id, method: method, args: args || {} }));
+      setTimeout(function () { if (waiting[id]) { delete waiting[id]; reject(new Error('App did not respond')); } }, 15000);
+    });
+  }
+
+  function callServer(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      if (!(window.google && google.script && google.script.run)) return reject(new Error('google.script.run unavailable'));
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fn].apply(runner, args);
+    });
+  }
+
+  function isNetworkError(e) {
+    var msg = String(e && e.message || e).toLowerCase();
+    return !navigator.onLine || msg.indexOf('network') >= 0 || msg.indexOf('failed to fetch') >= 0 ||
+           msg.indexOf('timed out') >= 0 || msg.indexOf('connection') >= 0;
+  }
+
+  var SilaOffline = {
+    version: '1.0',
+    isNative: function () { return !!bridge; },
+    status: function () { return bridge ? callNative('getStatus') : Promise.resolve(lastStatus); },
+    onStatus: function (cb) { statusListeners.push(cb); },
+
+    /** Create (no recordId / baseVersion 0) or update a record. Resolves {recordId, version?, queued?}. */
+    save: function (entity, data, opts) {
+      opts = opts || {};
+      var recordId = opts.recordId || ('R-' + uuid());
+      var txnId = 'T-' + uuid();
+      var queue = function () {
+        return callNative('queueRecord', { entity: entity, recordId: recordId, data: data, baseVersion: opts.baseVersion || 0 })
+          .then(function (r) { r.queued = true; return r; });
+      };
+      if (bridge && !navigator.onLine) return queue();
+      return callServer('silaSaveRecord', entity, recordId, data, opts.baseVersion || 0, txnId)
+        .then(function (r) {
+          if (r.status === 'conflict') { var e = new Error(r.message || 'Changed on server'); e.conflict = r; throw e; }
+          if (r.status === 'error') throw new Error(r.message);
+          return { recordId: r.recordId, version: r.version, queued: false };
+        })
+        .catch(function (e) {
+          if (bridge && isNetworkError(e)) return queue();
+          throw e;
+        });
+    },
+
+    remove: function (entity, recordId, baseVersion) {
+      var queue = function () { return callNative('deleteRecord', { entity: entity, recordId: recordId }).then(function (r) { r.queued = true; return r; }); };
+      if (bridge && !navigator.onLine) return queue();
+      return callServer('silaDeleteRecord', entity, recordId, baseVersion || 0, 'T-' + uuid())
+        .catch(function (e) { if (bridge && isNetworkError(e)) return queue(); throw e; });
+    },
+
+    /** Store server rows on the phone so they can be edited offline later. */
+    cacheRecords: function (entity, rows) { return bridge ? callNative('cacheRecords', { entity: entity, records: rows }) : Promise.resolve(); },
+
+    /** pin mode: after your login screen calls silaAuthenticate(), hand the sync token to the app. */
+    linkSession: function (token, user) { return bridge ? callNative('linkSession', { token: token, user: user || '' }) : Promise.resolve(); },
+
+    syncNow: function () { return bridge ? callNative('syncNow') : Promise.resolve(); },
+    openOfflineForms: function () { return bridge ? callNative('openOffline') : Promise.resolve(); }
+  };
+  window.SilaOffline = SilaOffline;
+
+  // Inside the app: send form definitions once per page load so offline forms are ready.
+  if (bridge && navigator.onLine) {
+    callServer('silaGetFormSchema')
+      .then(function (entities) { return callNative('registerForms', { entities: entities }); })
+      .catch(function () {});
+  }
+
+  // Small floating status pill (only inside the app). Remove this block if you don't want it.
+  if (bridge) {
+    document.addEventListener('DOMContentLoaded', function () {
+      var pill = document.createElement('div');
+      pill.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:99999;padding:6px 12px;border-radius:999px;' +
+        'font:600 12px system-ui,sans-serif;color:#fff;background:#0B4FA8;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer';
+      pill.onclick = function () { SilaOffline.openOfflineForms(); };
+      document.body.appendChild(pill);
+      var render = function (s) {
+        pill.style.background = !s.online ? '#6B7280' : s.pending ? '#B26A00' : '#1E8E3E';
+        pill.textContent = (!s.online ? 'Offline' : 'Online') + (s.pending ? ' · ' + s.pending + ' pending' : '');
+      };
+      SilaOffline.onStatus(render);
+      SilaOffline.status().then(render).catch(function () {});
+    });
+  }
+})();
+</script>

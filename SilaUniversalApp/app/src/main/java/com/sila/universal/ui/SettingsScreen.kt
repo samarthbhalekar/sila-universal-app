@@ -1,0 +1,61 @@
+package com.sila.universal.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.sila.universal.BuildConfig
+import com.sila.universal.SilaApp
+import com.sila.universal.sync.SyncWorker
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(app: SilaApp, themeMode: String, onThemeChange: (String) -> Unit, onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Settings") },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        )
+    }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
+            SectionTitle("Appearance")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (k, l) ->
+                    FilterChip(selected = themeMode == k, onClick = { onThemeChange(k) }, label = { Text(l) })
+                }
+            }
+            SectionTitle("Synchronisation")
+            Text("Sync runs automatically when internet is available and every 15 minutes in the background (Android may delay it to save battery).",
+                style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { SyncWorker.enqueue(app) }, modifier = Modifier.padding(top = 8.dp)) { Text("Sync all projects now") }
+
+            SectionTitle("Offline mode for your Apps Script")
+            Text(
+                "The live dashboard works for any Web App URL. For offline data entry, the Apps Script project must include " +
+                    "SilaSync.gs and the SILA Offline Adapter (shipped with this app's source in the apps-script folder) and be " +
+                    "deployed with access 'Anyone'. Your Sheet and Drive folder settings stay in the script.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+
+            SectionTitle("About")
+            Text("SILA Universal ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text("Device ID: ${app.graph.secure.deviceId.take(8)}…", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
