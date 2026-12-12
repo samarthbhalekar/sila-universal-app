@@ -1,104 +1,61 @@
-# SILA Universal App
+# Central Project Hub
 
-One Android APK that opens **any number of existing Google Apps Script Web Apps**, shows their real live dashboard in a WebView, and adds **offline data entry + automatic sync** for projects that include the SILA Sync API.
+Native Android app (Kotlin · Jetpack Compose · WebView · Room · WorkManager) that opens all your
+Google Apps Script dashboards in one place – full screen, with their own logins – plus an offline
+data-entry and auto-sync framework.
 
----
+## Download
+Latest APK: **[Releases](../../releases/latest)** → `CentralProjectHub-debug.apk`
+Android 8.0+ (built for Android 14 / Motorola Edge 50 Pro). Every build is compiled, tested and
+published automatically by GitHub Actions (`.github/workflows/build-apk.yml`).
 
-## 📱 APK kashi milvaychi (mobile varun, PC shivay)
+## Install
+1. Open the APK link on the phone → download → tap the file.
+2. Allow "Install unknown apps" for Chrome/WhatsApp when asked → **Install**.
+3. If Play Protect warns, choose **Install anyway** (the app is not from the Play Store).
+4. Later versions install over the old one and keep your projects (same signing key).
 
-1. **github.com** var free account banva (mobile browser madhe).
-2. **New repository** → naav `sila-universal-app` → *Create*.
-3. *Add file → Upload files* → ha ZIP extract karun **sagle files/folders** upload kara (`.github` folder sakat) → *Commit*.
-4. Repository madhe **Actions** tab → "Build SILA Universal APK" → build complete hoil (~8–12 min, hirva ✔).
-   - Build suru nasel tar *Run workflow* dabaa.
-5. Build var click → khali **Artifacts** → `SILA-Universal-APK` download → ZIP ughda → `SILA-Universal-release.apk`.
-6. Mobile var APK ughda → "Install unknown apps" parvangi dya → **Install**.
+## First use
+1. Open **Central Project Hub** – the main menu opens directly (no app login).
+2. **Add New Project** → name, Apps Script `/exec` URL, optional description, icon, colour → **Save**.
+3. Tap the project card → the dashboard opens full screen. Use its own login as usual.
+   Toolbar: **Back** (page history) · **Home** (main menu) · **Refresh** · **Full screen**.
+4. File upload / camera, and PDF / Excel downloads (saved to *Downloads*) work inside the dashboard.
 
-> Tip: ZIP upload karnyasathi mobile var "ZArchiver" sarkha app vaprun aadhi extract kara. `.github` folder disat nasel tar hidden files dakhva.
-
-### Android Studio madhun (PC asel tar)
-```
-Open → SilaUniversalApp folder → wait for Gradle sync
-Build ▸ Build App Bundle(s)/APK(s) ▸ Build APK(s)
-```
-Or command line: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
-
-### Release signing (Play Store / permanent key)
-Create a keystore once: `keytool -genkey -v -keystore sila.jks -keyalg RSA -keysize 2048 -validity 10000 -alias sila`
-Add GitHub secrets: `SILA_KEYSTORE_BASE64` (`base64 -w0 sila.jks`), `SILA_KEYSTORE_PASSWORD`, `SILA_KEY_ALIAS`, `SILA_KEY_PASSWORD`.
-Without them the release APK is signed with the CI debug key (installs fine, but updates need the same key — keep one key from the start).
-
----
-
-## How it works
-
-| Situation | What the app does |
-|---|---|
-| Online, RUN | Opens the real `/exec` URL in a secure WebView. Your HTML/CSS/JS, charts, forms, uploads and Sheets/Drive integration work as in Chrome. |
-| Online, page saves via `SilaOffline.save()` | Calls your server directly (google.script.run). If the call fails with a network error, the record is queued on the phone instead. |
-| Offline, RUN | Opens the project's **offline hub**: native forms generated from your schema, locally cached records, camera capture, pending queue. |
-| Internet returns | `ConnectivityManager` callback → WorkManager job → photos uploaded to Drive → records pushed one by one with unique txnIds → server changes pulled → local DB updated. Also runs every 15 min and after restarts. |
-| Same record edited offline and on server | Server rejects with **conflict** (version check). The app shows both versions; user chooses *Keep server* or *Use mine*. Nothing is silently overwritten. |
-| Logout | Clears session tokens + WebView cookies/storage. Projects, pending records and photos are kept. |
-| Remove project | Removes it from the launcher only. Your Apps Script, Sheets and Drive are untouched. |
-
-### Important limits (honest)
-- **WebView alone cannot make an Apps Script page work offline** – Google serves the page from its servers. Offline entry works only for forms declared in `SILA_CONFIG.entities` of a project that includes `SilaSync.gs`.
-- **Google sign-in inside WebViews is often blocked by Google** ("This browser or app may not be secure"). Recommended: deploy Web Apps with *Execute as: Me* + *Access: Anyone*, and use `authMode: 'pin'` when data must be protected. The app shows an "Open in browser" option when a Google sign-in page appears. The app does **not** fake its user-agent to bypass this.
-- Android may delay background sync (Doze/battery saver); it always runs when the app is opened.
-
----
-
-## Integrating an existing Apps Script project (one-time, ~10 minutes)
-
-1. Add **`apps-script/SilaSync.gs`** as a new script file.
-2. Edit only the `SILA_CONFIG` block: point `getSpreadsheet()` / `getPhotoFolder()` at the Sheet/Folder config you already have, and list the forms (`entities`) with their tab name, ID column and fields.
-3. Add the two hooks to `Code.gs`:
-   ```js
-   function doGet(e) {
-     if (e && e.parameter && e.parameter.sila) return silaHandleGet(e);
-     // ...existing code...
-   }
-   function doPost(e) { return silaHandlePost(e); }
-   ```
-4. Add **`apps-script/SilaOfflineAdapter.html`** as an HTML file and include it in your main page:
-   `<?!= silaInclude('SilaOfflineAdapter'); ?>` (page must be served with `createTemplateFromFile(...).evaluate()`).
-5. In forms that should work offline, call `SilaOffline.save(entity, data, {recordId, baseVersion})` instead of your direct `google.script.run.save...()`.
-6. If other existing code writes rows directly, call `silaTouchRow(entity, id)` after the write (or install `silaOnEdit` as an *On edit* trigger) so version/conflict tracking stays correct.
-7. **Deploy ▸ Manage deployments ▸ Edit ▸ New version** (Execute as Me, Access Anyone).
-8. In the app: *Add Google Script* → *Test URL* should say "SILA Sync API found – offline mode available".
-
-The script adds hidden meta columns (`_version, _updatedAt, _deleted, _txn, _device`) to each mapped tab and a hidden `_SILA_SYNC_LOG` tab used for duplicate prevention.
-
-### Sync API contract
-`POST <exec URL>` body `{"sila":1,"action":...,"token":...,"deviceId":...,"payload":{...}}`
-
-| action | payload | returns |
+## Offline data entry – what needs integration
+| Project type | Online dashboard | Offline entry + auto sync |
 |---|---|---|
-| `authenticateUser` | `{username,pin}` | `{token,user,expiresAt}` |
-| `getInitialData` | – | `{entities:[schema], records:{entity:[row]}, serverTime}` |
-| `getChanges` | `{since}` | `{records, serverTime}` |
-| `syncPendingRecords` | `{ops:[{txnId,op,entity,recordId,baseVersion,force,data}]}` | `{results:[{txnId,status:applied/duplicate/conflict/error,version,record}]}` |
-| `uploadPhoto` | `{txnId,entity,recordId,field,mimeType,fileName,base64}` | `{fileId,url}` |
-| `acknowledgeSync` | `{txnIds}` | `{acknowledged}` |
-| `checkConflicts` | `{items:[{entity,recordId,baseVersion}]}` | `{conflicts}` |
-`GET <exec URL>?sila=ping` → `{sila:true,version}`. `createRecord/updateRecord/deleteRecord` are also callable from `google.script.run`.
+| Any Apps Script Web App URL | ✅ works as-is | ❌ not possible – the page lives on Google's servers |
+| Script with `apps-script/SilaSync.gs` + `SilaOfflineAdapter.html` | ✅ | ✅ native offline forms, photos, queue, auto sync |
 
----
+Cards show **Online only** or **Offline-ready**. To make a project offline-ready, add the two files
+from `apps-script/`, edit `SILA_CONFIG` (sheet tabs, ID column, fields, photo folder), add the
+`doGet`/`doPost` hooks and redeploy (*Execute as: Me*, *Access: Anyone*). Details are in the header
+of `SilaSync.gs`.
 
-## Source layout
-```
-app/src/main/java/com/sila/universal/
-  SilaApp.kt              DI container, connectivity monitor, periodic sync
-  MainActivity.kt         Navigation, logout/session helpers
-  data/                   Room entities/DAOs, repositories, encrypted SecureStore
-  net/                    ConnectivityMonitor, SilaApiClient (OkHttp, HTTPS only)
-  sync/                   SyncEngine (push/pull, photos, conflicts, retry), SyncWorker (WorkManager)
-  web/                    ProjectWebScreen (WebView), NativeBridge (origin-restricted JS bridge)
-  ui/                     Home, Add/Edit, Offline hub, Entity list, Dynamic form, CameraX, Settings
-apps-script/              SilaSync.gs + SilaOfflineAdapter.html
-.github/workflows/        Cloud APK build
-```
+Sync behaviour: records and photos are stored in Room (survive restarts) with unique transaction IDs;
+sync starts immediately when internet returns or after a save, plus WorkManager every 15 min.
+Duplicates are prevented server-side by txnId; version conflicts are never overwritten silently –
+the user chooses *Keep server* or *Use mine*. Status: Pending / Syncing / Synced / Failed, with Retry.
 
-## Security summary
-HTTPS-only (network security config + URL validation) · WebView: no file/content access, no mixed content, no popups, navigation limited to Google Apps Script hosts (others open outside) · JS bridge via `addWebMessageListener` restricted to `script.google.com` / `*.googleusercontent.com`, scoped to one project, never returns tokens · Session tokens in `EncryptedSharedPreferences` (Android Keystore) · Backups disabled · Project data separated by `projectId` in every query.
+## Google sign-in note
+Google blocks its own account sign-in page inside embedded WebViews on many devices. Dashboards
+that use their **own** login (deployed with access *Anyone*) work fully. If a dashboard needs a
+Google-account sign-in and Google blocks it, use the **Open in Chrome** button. The app does not
+fake a browser to get around Google's rule.
+
+## Tests (run on every build)
+- `app/src/test` (Robolectric, JVM): offline queue, coalescing, photo-before-record upload, lost
+  acknowledgement without duplicates, conflict handling, soft delete, retry, project isolation,
+  restart persistence, Room migration v1→v2, URL validation, main menu without login,
+  add / edit / delete project and counter.
+- `app/src/androidTest` (Android 14 emulator): installs the APK, opens a dashboard and checks the
+  WebView fills the screen, Home returns to the main menu.
+
+## Signing
+Debug and default release builds use the fixed key in `keystore/debug.keystore` so updates install
+over each other. For a private release key add repository secrets `SILA_KEYSTORE_BASE64`,
+`SILA_KEYSTORE_PASSWORD`, `SILA_KEY_ALIAS`, `SILA_KEY_PASSWORD` (switching keys requires one uninstall).
+
+## Build locally
+Android Studio → Open → wait for Gradle sync → Run. Or `./gradlew testDebugUnitTest assembleDebug`.
