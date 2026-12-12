@@ -25,6 +25,11 @@ import com.sila.universal.ui.theme.SilaGreen
 import com.sila.universal.ui.theme.SilaGrey
 import com.sila.universal.ui.theme.SilaRed
 
+/** Global UI switches (tests turn off infinite animations so Compose can become idle). */
+object UiFlags {
+    @Volatile var animations: Boolean = true
+}
+
 @Composable
 fun StatusChip(label: String, color: Color, modifier: Modifier = Modifier) {
     Row(

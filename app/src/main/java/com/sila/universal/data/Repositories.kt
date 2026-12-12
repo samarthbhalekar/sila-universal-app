@@ -10,22 +10,38 @@ import java.util.UUID
 /** Prefix used inside record data for a photo that is still stored on the device. */
 const val PHOTO_TOKEN_PREFIX = "sila-photo:"
 
-class ProjectRepository(private val db: AppDatabase, private val secure: SecureStore, private val ctx: Context) {
+class ProjectRepository(private val db: AppDatabase, private val secure: TokenStore, private val ctx: Context) {
     val projects = db.projects().observeAll()
+    val recent = db.projects().observeRecent()
+
+    suspend fun markOpened(id: String) = db.projects().markOpened(id, System.currentTimeMillis())
 
     fun observe(id: String) = db.projects().observe(id)
     suspend fun get(id: String) = db.projects().get(id)
 
-    suspend fun save(id: String?, name: String, url: String): ProjectEntity {
+    suspend fun save(
+        id: String?, name: String, url: String,
+        description: String = "", icon: String = "dashboard", color: Int = 0,
+    ): ProjectEntity {
         val now = System.currentTimeMillis()
         val existing = id?.let { db.projects().get(it) }
-        val p = existing?.copy(name = name.trim(), execUrl = url.trim(), updatedAt = now)
-            ?: ProjectEntity(
+        val urlChanged = existing != null && existing.execUrl != url.trim()
+        val p = existing?.copy(
+            name = name.trim(), execUrl = url.trim(), updatedAt = now,
+            description = description.trim(), icon = icon, color = color,
+            // a different script must be re-checked for the sync API and re-read from scratch
+            offlineCapable = if (urlChanged) false else existing.offlineCapable,
+            changesCursor = if (urlChanged) 0 else existing.changesCursor,
+            lastSyncAt = if (urlChanged) 0 else existing.lastSyncAt,
+        ) ?: ProjectEntity(
                 id = UUID.randomUUID().toString(),
                 name = name.trim(),
                 execUrl = url.trim(),
                 createdAt = now,
                 updatedAt = now,
+                description = description.trim(),
+                icon = icon,
+                color = color,
             )
         db.projects().upsert(p)
         return p
@@ -65,6 +81,10 @@ class OfflineRepository(private val db: AppDatabase, private val ctx: Context) {
     fun records(projectId: String, entity: String) = db.records().observe(projectId, entity)
     suspend fun record(projectId: String, entity: String, id: String) = db.records().get(projectId, entity, id)
     fun openOps(projectId: String) = db.ops().observeOpen(projectId)
+    fun recentSynced(projectId: String) = db.ops().observeRecentDone(projectId)
+    fun allOpenCount() = db.ops().observeAllOpenCount()
+    fun allProblemCount() = db.ops().observeAllProblemCount()
+    suspend fun retryAllFailed(projectId: String) = db.ops().retryAllFailed(projectId)
     fun openOpCount(projectId: String) = db.ops().observeOpenCount(projectId)
     fun pendingPhotoCount(projectId: String) = db.photos().observePendingCount(projectId)
     fun logs(projectId: String) = db.logs().observe(projectId)
@@ -190,7 +210,7 @@ class OfflineRepository(private val db: AppDatabase, private val ctx: Context) {
     }
 
     suspend fun retryFailed(seq: Long) {
-        db.ops().get(seq)?.let { db.ops().update(it.copy(status = OpStatus.PENDING, lastError = null)) }
+        db.ops().get(seq)?.let { db.ops().update(it.copy(status = OpStatus.PENDING, attempts = 0, lastError = null)) }
     }
 
     suspend fun cacheSchemas(projectId: String, entities: JSONArray) = db.withTransaction {

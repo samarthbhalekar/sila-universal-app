@@ -5,7 +5,10 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +61,17 @@ object Sessions {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         val app = application as SilaApp
+        enableEdgeToEdge()
         setContent {
             var themeMode by remember { mutableStateOf(app.graph.secure.darkMode) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (themeMode) { "dark" -> true; "light" -> false; else -> systemDark }
+            LaunchedEffect(dark) {
+                val t = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             SilaTheme(themeMode) {
                 val nav = rememberNavController()
                 NavHost(nav, startDestination = Routes.HOME) {

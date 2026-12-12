@@ -16,6 +16,12 @@ interface ProjectDao {
     @Query("SELECT * FROM projects")
     suspend fun all(): List<ProjectEntity>
 
+    @Query("SELECT * FROM projects WHERE lastOpenedAt > 0 ORDER BY lastOpenedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 6): Flow<List<ProjectEntity>>
+
+    @Query("UPDATE projects SET lastOpenedAt = :at, openCount = openCount + 1 WHERE id = :id")
+    suspend fun markOpened(id: String, at: Long)
+
     @Query("SELECT * FROM projects WHERE id = :id")
     suspend fun get(id: String): ProjectEntity?
 
@@ -81,6 +87,18 @@ interface PendingOpDao {
 
     @Query("SELECT * FROM pending_ops WHERE projectId = :projectId AND status != 'DONE' ORDER BY seq")
     fun observeOpen(projectId: String): Flow<List<PendingOpEntity>>
+
+    @Query("SELECT * FROM pending_ops WHERE projectId = :projectId AND status = 'DONE' ORDER BY seq DESC LIMIT 30")
+    fun observeRecentDone(projectId: String): Flow<List<PendingOpEntity>>
+
+    @Query("UPDATE pending_ops SET status = 'PENDING', attempts = 0, lastError = NULL WHERE projectId = :projectId AND status = 'FAILED'")
+    suspend fun retryAllFailed(projectId: String)
+
+    @Query("SELECT COUNT(*) FROM pending_ops WHERE status != 'DONE'")
+    fun observeAllOpenCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM pending_ops WHERE status = 'FAILED' OR status = 'CONFLICT'")
+    fun observeAllProblemCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM pending_ops WHERE projectId = :projectId AND status != 'DONE'")
     fun observeOpenCount(projectId: String): Flow<Int>

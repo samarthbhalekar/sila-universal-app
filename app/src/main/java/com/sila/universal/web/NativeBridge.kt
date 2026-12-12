@@ -39,6 +39,9 @@ class NativeBridge(
     fun install(webView: WebView): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
         WebViewCompat.addWebMessageListener(webView, OBJECT_NAME, ALLOWED_ORIGINS, listener)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, Downloads.PAGE_HOOK, ALLOWED_ORIGINS)
+        }
         return true
     }
 
@@ -69,12 +72,12 @@ class NativeBridge(
                 val base = args.optLong("baseVersion", 0)
                 if (recordId != null && base > 0) g.offline.seedIfMissing(projectId, entity, recordId, base)
                 val id = g.offline.save(projectId, entity, recordId, data)
-                SyncWorker.enqueue(app, projectId)
+                app.graph.syncNow(projectId)
                 JSONObject().put("recordId", id).put("queued", true)
             }
             "deleteRecord" -> {
                 g.offline.delete(projectId, args.getString("entity"), args.getString("recordId"))
-                SyncWorker.enqueue(app, projectId)
+                app.graph.syncNow(projectId)
                 JSONObject().put("queued", true)
             }
             "registerForms" -> {
@@ -90,10 +93,19 @@ class NativeBridge(
                 // A sync token issued by this project's own silaAuthenticate(); stored encrypted, never returned to JS.
                 val token = args.getString("token")
                 g.secure.saveSession(projectId, token, args.optString("user").ifEmpty { null })
-                SyncWorker.enqueue(app, projectId)
+                app.graph.syncNow(projectId)
                 JSONObject().put("linked", true)
             }
-            "syncNow" -> { SyncWorker.enqueue(app, projectId); JSONObject().put("scheduled", true) }
+            "saveFile" -> {
+                val (detected, bytes) = Downloads.decodeDataUrl(args.getString("dataUrl"))
+                val mime = args.optString("mime").ifEmpty { detected }
+                val name = Downloads.fileName(args.optString("name"), mime)
+                val uri = Downloads.save(app, name, mime, bytes)
+                android.widget.Toast.makeText(app, "Saved to Downloads: $name", android.widget.Toast.LENGTH_SHORT).show()
+                Downloads.open(app, uri, mime)
+                JSONObject().put("saved", name)
+            }
+            "syncNow" -> { app.graph.syncNow(projectId); JSONObject().put("scheduled", true) }
             "openOffline" -> { onOpenOffline(); JSONObject() }
             else -> throw IllegalArgumentException("Unknown method: $method")
         }

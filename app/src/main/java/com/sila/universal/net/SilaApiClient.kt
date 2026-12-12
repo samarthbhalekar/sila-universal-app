@@ -13,12 +13,20 @@ import java.util.concurrent.TimeUnit
 
 class ApiException(message: String, val retryable: Boolean) : Exception(message)
 
+data class PingResult(val reachable: Boolean, val offlineCapable: Boolean, val message: String)
+
+/** Sync API used by the engine; an interface so tests can plug in a fake server. */
+interface SilaApi {
+    suspend fun ping(execUrl: String): PingResult
+    override suspend fun call(execUrl: String, action: String, payload: JSONObject, token: String?, deviceId: String): JSONObject
+}
+
 /**
  * Talks to the SILA Sync API exposed by an Apps Script Web App (see apps-script/SilaSync.gs).
  * Requests are JSON POSTs to the /exec URL. Apps Script answers a POST with a 302 to
  * script.googleusercontent.com which must be fetched with GET — OkHttp does exactly that.
  */
-class SilaApiClient {
+class SilaApiClient : SilaApi {
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
@@ -27,9 +35,7 @@ class SilaApiClient {
         .followSslRedirects(false) // never downgrade to http
         .build()
 
-    data class PingResult(val reachable: Boolean, val offlineCapable: Boolean, val message: String)
-
-    suspend fun ping(execUrl: String): PingResult = withContext(Dispatchers.IO) {
+    override suspend fun ping(execUrl: String): PingResult = withContext(Dispatchers.IO) {
         val base = execUrl.toHttpUrlOrNull()
             ?: return@withContext PingResult(false, false, "Invalid URL")
         val url = base.newBuilder().addQueryParameter("sila", "ping").build()
@@ -52,7 +58,7 @@ class SilaApiClient {
     }
 
     /** Generic API call. Throws ApiException(retryable) on failure. */
-    suspend fun call(execUrl: String, action: String, payload: JSONObject, token: String?, deviceId: String): JSONObject =
+    override suspend fun call(execUrl: String, action: String, payload: JSONObject, token: String?, deviceId: String): JSONObject =
         withContext(Dispatchers.IO) {
             if (!execUrl.startsWith("https://")) throw ApiException("HTTPS required", false)
             val body = JSONObject()

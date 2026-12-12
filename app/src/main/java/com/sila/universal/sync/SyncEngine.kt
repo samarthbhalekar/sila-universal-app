@@ -9,11 +9,11 @@ import com.sila.universal.data.OpType
 import com.sila.universal.data.PHOTO_TOKEN_PREFIX
 import com.sila.universal.data.PendingOpEntity
 import com.sila.universal.data.PhotoStatus
-import com.sila.universal.data.SecureStore
+import com.sila.universal.data.TokenStore
 import com.sila.universal.data.SyncLogEntity
 import com.sila.universal.data.SyncState
 import com.sila.universal.net.ApiException
-import com.sila.universal.net.SilaApiClient
+import com.sila.universal.net.SilaApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -33,8 +33,8 @@ enum class SyncOutcome { SUCCESS, RETRY, FAILURE, NOTHING }
 class SyncEngine(
     private val db: AppDatabase,
     private val repo: OfflineRepository,
-    private val api: SilaApiClient,
-    private val secure: SecureStore,
+    private val api: SilaApi,
+    private val secure: TokenStore,
 ) {
     private val locks = ConcurrentHashMap<String, Mutex>()
 
@@ -57,7 +57,11 @@ class SyncEngine(
         val device = secure.deviceId
 
         if (!project.offlineCapable) {
+            // Online-only projects: re-check for the sync API at most every 6 hours (keeps 100+ projects cheap).
+            val open0 = db.ops().openCount(projectId)
+            if (open0 == 0 && System.currentTimeMillis() - project.lastSyncAt < 6 * 3600_000L) return SyncOutcome.NOTHING
             val ping = api.ping(project.execUrl)
+            db.projects().setSyncCursor(projectId, System.currentTimeMillis(), project.changesCursor)
             if (!ping.offlineCapable) {
                 val open = db.ops().openCount(projectId)
                 if (open > 0) {
@@ -67,7 +71,7 @@ class SyncEngine(
                 }
                 return SyncOutcome.NOTHING
             }
-            db.projects().upsert(project.copy(offlineCapable = true))
+            db.projects().get(projectId)?.let { db.projects().upsert(it.copy(offlineCapable = true)) }
         }
 
         db.projects().setSyncStatus(projectId, SyncState.SYNCING, null)

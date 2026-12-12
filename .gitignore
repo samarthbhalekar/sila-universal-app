@@ -8,3 +8,6 @@ local.properties
 *.keystore
 keystore.properties
 captures/
+
+!keystore/debug.keystore
+app/schemas/

@@ -7,48 +7,57 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-val SilaBlue = Color(0xFF0B4FA8)
-val SilaBlueLight = Color(0xFF4F8DF0)
-val SilaGreen = Color(0xFF1E8E3E)
-val SilaAmber = Color(0xFFB26A00)
-val SilaRed = Color(0xFFC62828)
-val SilaGrey = Color(0xFF6B7280)
+val SilaBlue = Color(0xFF2F6FED)
+val SilaBlueLight = Color(0xFF6EA0FF)
+val SilaNavy = Color(0xFF0B1426)
+val SilaGreen = Color(0xFF22A55B)
+val SilaAmber = Color(0xFFE09A1A)
+val SilaRed = Color(0xFFE5484D)
+val SilaGrey = Color(0xFF8B95A7)
+
+val HeaderGradient = Brush.linearGradient(listOf(Color(0xFF1E4FD8), Color(0xFF0E2A6B), Color(0xFF0B1426)))
 
 private val Light = lightColorScheme(
     primary = SilaBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE8FB),
-    onPrimaryContainer = Color(0xFF062B5E),
-    secondary = Color(0xFF2E6CC7),
-    background = Color(0xFFF6F8FC),
+    primaryContainer = Color(0xFFDCE6FF),
+    onPrimaryContainer = Color(0xFF0A2A6B),
+    secondary = Color(0xFF00A3A3),
+    background = Color(0xFFF3F6FC),
     surface = Color.White,
-    surfaceVariant = Color(0xFFEEF2F8),
+    surfaceVariant = Color(0xFFE9EEF7),
+    onSurfaceVariant = Color(0xFF55607A),
     error = SilaRed,
 )
 
 private val Dark = darkColorScheme(
     primary = SilaBlueLight,
-    onPrimary = Color(0xFF00214D),
-    primaryContainer = Color(0xFF15386E),
-    onPrimaryContainer = Color(0xFFDCE8FB),
-    secondary = Color(0xFF8DB4F5),
-    background = Color(0xFF0E1420),
-    surface = Color(0xFF151C2B),
-    surfaceVariant = Color(0xFF1E2738),
-    error = Color(0xFFEF9A9A),
+    onPrimary = Color(0xFF001A4D),
+    primaryContainer = Color(0xFF1A3A80),
+    onPrimaryContainer = Color(0xFFDCE6FF),
+    secondary = Color(0xFF4FD1C5),
+    background = SilaNavy,
+    onBackground = Color(0xFFE7ECF5),
+    surface = Color(0xFF121D33),
+    onSurface = Color(0xFFE7ECF5),
+    surfaceVariant = Color(0xFF1A2742),
+    onSurfaceVariant = Color(0xFFA4B0C8),
+    outline = Color(0xFF33425F),
+    error = Color(0xFFFF8A8A),
 )
 
-private val SilaShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+private val Rounded = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
 )
 
 @Composable
-fun SilaTheme(mode: String = "system", content: @Composable () -> Unit) {
+fun SilaTheme(mode: String = "dark", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = if (dark) Dark else Light, shapes = SilaShapes, content = content)
+    MaterialTheme(colorScheme = if (dark) Dark else Light, shapes = Rounded, content = content)
 }

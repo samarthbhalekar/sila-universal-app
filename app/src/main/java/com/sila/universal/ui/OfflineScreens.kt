@@ -74,6 +74,8 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
     val ops by g.offline.openOps(projectId).collectAsState(initial = emptyList())
     val photos by g.offline.pendingPhotoCount(projectId).collectAsState(initial = 0)
     val logs by g.offline.logs(projectId).collectAsState(initial = emptyList())
+    val synced by g.offline.recentSynced(projectId).collectAsState(initial = emptyList())
+    val syncing by g.syncing.collectAsState()
     var showLog by remember { mutableStateOf(false) }
     var conflictOp by remember { mutableStateOf<PendingOpEntity?>(null) }
     var showLogin by remember { mutableStateOf(false) }
@@ -84,7 +86,7 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
         TopAppBar(
             title = { Text(project?.name ?: "Project", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            actions = { IconButton(onClick = { SyncWorker.enqueue(app, projectId) }) { Icon(Icons.Default.Sync, "Sync now") } },
+            actions = { IconButton(onClick = { app.graph.syncNow(projectId) }) { Icon(Icons.Default.Sync, "Sync now") } },
         )
     }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp)) {
@@ -104,7 +106,7 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { SyncWorker.enqueue(app, projectId) }, enabled = online) { Text("Sync now") }
+                            Button(onClick = { app.graph.syncNow(projectId) }, enabled = online) { Text("Sync now") }
                             if (online) OutlinedButton(onClick = onOpenLive) { Text("Open live dashboard") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,9 +141,22 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
                 }
             }
 
-            item { SectionTitle("Pending queue") }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(if (syncing) "Pending queue · syncing…" else "Pending queue")
+                    Spacer(Modifier.weight(1f))
+                    if (ops.any { it.status == OpStatus.FAILED }) TextButton(
+                        onClick = { scope.launch { g.offline.retryAllFailed(projectId); app.graph.syncNow(projectId) } },
+                    ) { Text("Retry all failed") }
+                }
+            }
             if (ops.isEmpty()) item { Text("Nothing waiting. Everything is synced.", style = MaterialTheme.typography.bodyMedium) }
-            items(ops, key = { it.seq }) { op -> OpRow(op, onResolve = { conflictOp = op }, onRetry = { scope.launch { g.offline.retryFailed(op.seq); SyncWorker.enqueue(app, projectId) } }) }
+            items(ops, key = { it.seq }) { op -> OpRow(op, onResolve = { conflictOp = op }, onRetry = { scope.launch { g.offline.retryFailed(op.seq); app.graph.syncNow(projectId) } }) }
+
+            if (synced.isNotEmpty()) {
+                item { SectionTitle("Recently synced") }
+                items(synced, key = { "done_" + it.seq }) { op -> OpRow(op, onResolve = {}, onRetry = {}) }
+            }
 
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +202,7 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
                             g.secure.saveSession(projectId, res.getString("token"), res.optString("user", user.trim()))
                             sessionUser = g.secure.user(projectId)
                             showLogin = false
-                            SyncWorker.enqueue(app, projectId)
+                            app.graph.syncNow(projectId)
                         } catch (e: Exception) { msg = e.message ?: "Login failed" }
                         busy = false
                     }
@@ -213,7 +228,7 @@ fun OfflineHubScreen(app: SilaApp, projectId: String, onBack: () -> Unit, onOpen
                 }
             },
             confirmButton = {
-                Button(onClick = { scope.launch { g.offline.resolveConflict(op.seq, keepServer = false); SyncWorker.enqueue(app, projectId); conflictOp = null } }) { Text("Use mine") }
+                Button(onClick = { scope.launch { g.offline.resolveConflict(op.seq, keepServer = false); app.graph.syncNow(projectId); conflictOp = null } }) { Text("Use mine") }
             },
             dismissButton = {
                 TextButton(onClick = { scope.launch { g.offline.resolveConflict(op.seq, keepServer = true); conflictOp = null } }) { Text("Keep server") }
@@ -237,6 +252,7 @@ private fun OpRow(op: PendingOpEntity, onResolve: () -> Unit, onRetry: () -> Uni
                     OpStatus.CONFLICT -> StatusChip("Conflict", SilaRed)
                     OpStatus.FAILED -> StatusChip("Failed", SilaRed)
                     OpStatus.IN_FLIGHT -> StatusChip("Syncing", MaterialTheme.colorScheme.primary)
+                    OpStatus.DONE -> StatusChip("Synced", com.sila.universal.ui.theme.SilaGreen)
                     else -> StatusChip("Pending", SilaAmber)
                 }
             }
@@ -283,6 +299,7 @@ fun EntityListScreen(app: SilaApp, projectId: String, entity: String, onBack: ()
                             Text(timeFmt.format(Date(r.updatedAt)), style = MaterialTheme.typography.bodySmall)
                         }
                         if (r.hasPendingChanges) StatusChip("Pending", SilaAmber)
+                        else StatusChip("Synced", com.sila.universal.ui.theme.SilaGreen)
                         IconButton(onClick = { toDelete = r.recordId }) { Icon(Icons.Default.Delete, "Delete") }
                     }
                 }
@@ -295,7 +312,7 @@ fun EntityListScreen(app: SilaApp, projectId: String, entity: String, onBack: ()
             onDismissRequest = { toDelete = null },
             title = { Text("Delete record?") },
             text = { Text("The delete is queued and sent to the server on the next sync (soft delete). Records that never reached the server are removed right away.") },
-            confirmButton = { Button(onClick = { scope.launch { g.offline.delete(projectId, entity, id); SyncWorker.enqueue(app, projectId); toDelete = null } }) { Text("Delete") } },
+            confirmButton = { Button(onClick = { scope.launch { g.offline.delete(projectId, entity, id); app.graph.syncNow(projectId); toDelete = null } }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
         )
     }

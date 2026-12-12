@@ -191,7 +191,7 @@ fun OfflineFormScreen(app: SilaApp, projectId: String, entity: String, recordId:
                         }
                         data.put("_clientUpdatedAt", System.currentTimeMillis())
                         g.offline.save(projectId, entity, id, data)
-                        SyncWorker.enqueue(app, projectId)
+                        app.graph.syncNow(projectId)
                         saving = false
                         onDone()
                     }

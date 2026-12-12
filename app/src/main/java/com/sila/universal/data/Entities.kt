@@ -1,5 +1,6 @@
 package com.sila.universal.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -19,6 +20,11 @@ data class ProjectEntity(
     val changesCursor: Long = 0,
     val lastSyncStatus: String = SyncState.IDLE,
     val lastSyncMessage: String? = null,
+    @ColumnInfo(defaultValue = "") val description: String = "",
+    @ColumnInfo(defaultValue = "dashboard") val icon: String = "dashboard",
+    @ColumnInfo(defaultValue = "0") val color: Int = 0,
+    @ColumnInfo(defaultValue = "0") val lastOpenedAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val openCount: Int = 0,
 )
 
 object SyncState {
