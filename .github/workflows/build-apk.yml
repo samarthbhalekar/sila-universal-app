@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -56,3 +59,11 @@ jobs:
         with:
           name: SILA-Universal-APK
           path: out/*.apk
+
+      - name: Publish APK as a GitHub Release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SILA Universal v1.0.${{ github.run_number }}
+          make_latest: true
+          files: out/SILA-Universal-release.apk
