@@ -18,7 +18,7 @@ data class PingResult(val reachable: Boolean, val offlineCapable: Boolean, val m
 /** Sync API used by the engine; an interface so tests can plug in a fake server. */
 interface SilaApi {
     suspend fun ping(execUrl: String): PingResult
-    override suspend fun call(execUrl: String, action: String, payload: JSONObject, token: String?, deviceId: String): JSONObject
+    suspend fun call(execUrl: String, action: String, payload: JSONObject, token: String?, deviceId: String): JSONObject
 }
 
 /**
