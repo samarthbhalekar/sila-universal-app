@@ -91,7 +91,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: adb logcat -c; ./gradlew --no-daemon connectedDebugAndroidTest && adb logcat -d | grep "SILA-TEST" || (adb logcat -d -v brief | grep -E -A45 "FATAL EXCEPTION|SILA-TEST|Process crashed" | head -160; grep -h -A25 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml app/build/outputs/androidTest-results/connected/*/*.xml 2>/dev/null | head -120; exit 1)
+          script: adb logcat -c; ./gradlew --no-daemon connectedDebugAndroidTest && adb logcat -d | grep "SILA-TEST" || (adb logcat -d -v brief | grep -E -B2 -A30 "FATAL EXCEPTION|Fatal signal|has died|ANR in|lowmemorykiller|SILA-TEST|backtrace|Abort message|Killing" | head -220; grep -h -A25 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml app/build/outputs/androidTest-results/connected/*/*.xml 2>/dev/null | head -120; exit 1)
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
