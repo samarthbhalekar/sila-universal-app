@@ -33,7 +33,8 @@ class DownloadRepository(
     /** Records a new download for a project and returns the history entry. */
     suspend fun record(projectId: String, requestedName: String?, mime: String, bytes: ByteArray, sourceUrl: String? = null): DownloadEntity =
         withContext(Dispatchers.IO) {
-            val name = uniqueName(projectId, Downloads.fileName(requestedName, mime), null)
+            val wanted = requestedName?.takeIf { it.isNotBlank() && !looksGenerated(it) } ?: defaultName(projectId)
+            val name = uniqueName(projectId, Downloads.fileName(wanted, mime), null)
             val file = File(dir(projectId), name)
             file.writeBytes(bytes)
             val publicUri = if (exportToPublic) runCatching { Downloads.save(ctx, name, mime, bytes).toString() }.getOrNull() else null
@@ -98,6 +99,20 @@ class DownloadRepository(
     }
 
     fun fileFor(d: DownloadEntity) = File(d.localPath)
+
+    /** "<Project name> 2026-12-15 14-30-05" when the dashboard gives no file name. */
+    private suspend fun defaultName(projectId: String): String {
+        val project = db.projects().get(projectId)?.name?.trim().orEmpty().ifEmpty { "Download" }
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        return "$project $stamp"
+    }
+
+    /** Names made from blob URLs (UUIDs) or the system's "downloadfile" are not useful to a person. */
+    private fun looksGenerated(n: String): Boolean {
+        val base = n.substringBeforeLast('.')
+        return base.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) ||
+            base.equals("downloadfile", true) || base.equals("download", true)
+    }
 
     private fun uniqueName(projectId: String, wanted: String, current: String?): String {
         val d = dir(projectId)

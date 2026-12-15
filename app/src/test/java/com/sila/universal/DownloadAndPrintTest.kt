@@ -65,6 +65,15 @@ class DownloadAndPrintTest {
     }
 
     @Test
+    fun unnamedDownload_getsProjectNameAndTime() = runBlocking {
+        val p = g.projects.save(null, "Transition Dashboard", "https://script.google.com/macros/s/A/exec")
+        val d1 = g.downloads.record(p.id, null, "application/pdf", "x".toByteArray())
+        val d2 = g.downloads.record(p.id, "d31c4263-f6e0-4d27-be45-57d4e3c30bef.pdf", "application/pdf", "y".toByteArray())
+        assertTrue(d1.fileName, d1.fileName.matches(Regex("Transition Dashboard \\d{4}-\\d{2}-\\d{2} \\d{2}-\\d{2}-\\d{2}\\.pdf")))
+        assertTrue(d2.fileName, d2.fileName.startsWith("Transition Dashboard "))
+    }
+
+    @Test
     fun rename_changesTheRealStoredFile_andKeepsExtension() = runBlocking {
         val p = g.projects.save(null, "A", "https://script.google.com/macros/s/A/exec")
         val d = g.downloads.record(p.id, "Report.pdf", "application/pdf", "data".toByteArray())

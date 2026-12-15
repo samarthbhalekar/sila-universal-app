@@ -158,7 +158,7 @@ class NativeBridge(
             }
             url.startsWith("blob:") -> {
                 val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
-                    .takeIf { contentDisposition != null }
+                    .takeIf { !contentDisposition.isNullOrBlank() }
                 broadcast(JSONObject().put("event", "grabBlob").put("url", url).put("name", name ?: "").put("mime", mimeType ?: ""))
             }
             url.startsWith("http") -> scope.launch { downloadToHistory(app, projectId, url, userAgent, contentDisposition, mimeType) }
