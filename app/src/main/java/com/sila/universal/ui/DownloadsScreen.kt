@@ -134,6 +134,15 @@ fun DownloadsScreen(app: SilaApp, projectId: String, onBack: () -> Unit) {
                             Text("Time: ${timeFmt12.format(Date(d.createdAt))}", fontSize = 12.sp)
                             Text(sizeLabel(d.sizeBytes), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (renameTarget?.id == d.id) {
+                            InlineRename(d, onCancel = { renameTarget = null }) { newName, setError ->
+                                scope.launch {
+                                    runCatching { g.downloads.rename(d.id, newName) }
+                                        .onSuccess { renameTarget = null; snack.showSnackbar("Renamed to ${it.fileName}") }
+                                        .onFailure { setError(it.message ?: "Could not rename") }
+                                }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.End) {
                             IconButton(onClick = { openDownload(ctx, d) }) { Icon(Icons.Default.OpenInNew, "Open") }
                             IconButton(onClick = { renameTarget = d }, modifier = Modifier.testTag("rename_${d.fileName}")) {
@@ -157,35 +166,6 @@ fun DownloadsScreen(app: SilaApp, projectId: String, onBack: () -> Unit) {
         }
     }
 
-    renameTarget?.let { d ->
-        var name by remember(d.id) { mutableStateOf(d.fileName.substringBeforeLast('.', d.fileName)) }
-        var err by remember(d.id) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { renameTarget = null },
-            title = { Text("Rename file") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = name, onValueChange = { name = it; err = null }, singleLine = true,
-                        label = { Text("File name") }, isError = err != null,
-                        supportingText = { Text(err ?: "Extension .${d.fileName.substringAfterLast('.', "")} is kept") },
-                        modifier = Modifier.testTag("rename_field"),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    scope.launch {
-                        runCatching { g.downloads.rename(d.id, name) }
-                            .onSuccess { renameTarget = null; snack.showSnackbar("Renamed to ${it.fileName}") }
-                            .onFailure { err = it.message }
-                    }
-                }, modifier = Modifier.testTag("rename_confirm")) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
-        )
-    }
-
     deleteTarget?.let { d ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -200,6 +180,25 @@ fun DownloadsScreen(app: SilaApp, projectId: String, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Inline rename editor (inside the file's card). The extension is kept automatically. */
+@Composable
+private fun InlineRename(d: DownloadEntity, onCancel: () -> Unit, onSave: (String, (String) -> Unit) -> Unit) {
+    var name by remember(d.id) { mutableStateOf(d.fileName.substringBeforeLast('.', d.fileName)) }
+    var err by remember(d.id) { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(start = 32.dp, top = 8.dp)) {
+        OutlinedTextField(
+            value = name, onValueChange = { name = it; err = null }, singleLine = true,
+            label = { Text("New file name") }, isError = err != null,
+            supportingText = { Text(err ?: "Extension .${d.fileName.substringAfterLast('.', "")} is kept") },
+            modifier = Modifier.fillMaxWidth().testTag("rename_field"),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onSave(name) { err = it } }, modifier = Modifier.testTag("rename_confirm")) { Text("Save name") }
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
     }
 }
 

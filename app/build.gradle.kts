@@ -80,6 +80,8 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
+    forkEvery = 1   // fresh JVM per test class keeps Robolectric UI tests isolated
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
