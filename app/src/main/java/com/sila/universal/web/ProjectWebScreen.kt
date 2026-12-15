@@ -381,17 +381,7 @@ fun ProjectWebScreen(
                             }
 
                             setDownloadListener { dlUrl, ua, disposition, mime, _ ->
-                                when {
-                                    dlUrl.startsWith("data:") -> scope.launch {
-                                        runCatching {
-                                            val (m, bytes) = Downloads.decodeDataUrl(dlUrl)
-                                            openDownload(app, g.downloads.record(projectId, null, m, bytes))
-                                        }
-                                    }
-                                    dlUrl.startsWith("http") -> scope.launch { downloadToHistory(app, projectId, dlUrl, ua, disposition, mime) }
-                                    // blob: links are handled by the page hook (Downloads.PAGE_HOOK)
-                                    else -> {}
-                                }
+                                bridge.onDownloadStart(dlUrl, ua, disposition, mime)
                             }
                             webView = this
                             if (g.connectivity.currentlyOnline()) loadUrl(url) else error = "You are offline."

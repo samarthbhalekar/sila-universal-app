@@ -42,7 +42,7 @@ fun shareDownload(ctx: Context, d: DownloadEntity) {
  */
 suspend fun downloadToHistory(app: SilaApp, projectId: String, url: String, ua: String?, disposition: String?, mime: String?) {
     try {
-        val f = Downloads.fetch(url, ua, disposition, mime)
+        val f = Downloads.fetch(Downloads.directDownloadUrl(url), ua, disposition, mime)
         val d = app.graph.downloads.record(projectId, f.name, f.mime, f.bytes, sourceUrl = url)
         Toast.makeText(app, "Downloaded: ${d.fileName}", Toast.LENGTH_SHORT).show()
         openDownload(app, d)

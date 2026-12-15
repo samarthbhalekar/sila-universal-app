@@ -68,6 +68,7 @@ class NativeBridge(
         val g = app.graph
         return when (method) {
             "getStatus" -> status()
+            "hello" -> JSONObject().put("ok", true)
             "queueRecord" -> {
                 val entity = args.getString("entity")
                 val data = args.getJSONObject("data")
@@ -132,6 +133,36 @@ class NativeBridge(
             .put("pending", g.offline.openOpCount(projectId).first())
             .put("pendingPhotos", g.offline.pendingPhotoCount(projectId).first())
             .put("hasSession", g.secure.token(projectId) != null)
+    }
+
+    /** Sends an event to every page frame that has talked to the app. */
+    fun broadcast(msg: JSONObject) {
+        val text = msg.toString()
+        proxies.toList().forEach { p -> runCatching { p.postMessage(text) }.onFailure { proxies -= p } }
+    }
+
+    /**
+     * Single place for WebView downloads (used by the dashboard screen and by tests):
+     * data: decoded here, blob: fetched by the page frame that owns it, http(s) fetched with cookies.
+     * Every file is recorded in this project's Download History.
+     */
+    fun onDownloadStart(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        when {
+            url.startsWith("data:") -> scope.launch {
+                runCatching {
+                    val (m, bytes) = Downloads.decodeDataUrl(url)
+                    val d = app.graph.downloads.record(projectId, null, m, bytes)
+                    android.widget.Toast.makeText(app, "Downloaded: ${d.fileName}", android.widget.Toast.LENGTH_SHORT).show()
+                    openDownload(app, d)
+                }
+            }
+            url.startsWith("blob:") -> {
+                val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+                    .takeIf { contentDisposition != null }
+                broadcast(JSONObject().put("event", "grabBlob").put("url", url).put("name", name ?: "").put("mime", mimeType ?: ""))
+            }
+            url.startsWith("http") -> scope.launch { downloadToHistory(app, projectId, url, userAgent, contentDisposition, mimeType) }
+        }
     }
 
     /** Push a status event to every page frame that has talked to us. Call on the main thread. */

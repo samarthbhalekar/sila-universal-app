@@ -71,6 +71,19 @@ class DownloadPrintOnDeviceTest {
               var a = document.createElement('a');
               a.href = URL.createObjectURL(b); a.download = 'Monthly-Report.pdf';
               document.body.appendChild(a); a.click();
+              // FileSaver.js style: detached link + dispatchEvent
+              setTimeout(function () {
+                var x = new Blob(['PK excel bytes'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                var a2 = document.createElement('a');
+                a2.href = URL.createObjectURL(x); a2.download = 'Attendance.xlsx';
+                a2.dispatchEvent(new MouseEvent('click'));
+              }, 300);
+              // navigation to a blob the WebView treats as a download
+              setTimeout(function () {
+                var c = new Blob(['a,b\n1,2'], { type: 'application/octet-stream' });
+                var f = document.createElement('iframe'); f.style.display = 'none';
+                f.src = URL.createObjectURL(c); document.body.appendChild(f);
+              }, 600);
               setTimeout(function () {
                 var w = window.open('', '_blank');
                 w.document.write('<html><head><title>Print View</title></head><body><h1>REPORT-MARKER</h1><table><tr><td>Row 1</td></tr></table></body></html>');
@@ -95,6 +108,7 @@ class DownloadPrintOnDeviceTest {
                 origins = setOf("https://appassets.androidplatform.net"),
             )
             assertTrue("WebView must support the message bridge", bridge.install(web))
+            web.setDownloadListener { u, ua, cd, m, _ -> bridge.onDownloadStart(u, ua, cd, m) }
             web.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     if (request.url.host == "appassets.androidplatform.net")
@@ -113,12 +127,15 @@ class DownloadPrintOnDeviceTest {
         var list = emptyList<com.sila.universal.data.DownloadEntity>()
         for (i in 0 until 40) {
             list = runBlocking { app.graph.downloads.list(pid) }
-            if (list.isNotEmpty()) break
+            if (list.size >= 3) break
             Thread.sleep(500)
         }
         println("SILA-TEST downloads=" + list.map { it.fileName })
-        assertEquals("Monthly-Report.pdf", list.single().fileName)
-        assertTrue(File(list.single().localPath).readText().startsWith("%PDF"))
+        val names = list.map { it.fileName }
+        assertTrue("link download recorded: $names", "Monthly-Report.pdf" in names)
+        assertTrue("FileSaver-style download recorded: $names", "Attendance.xlsx" in names)
+        assertEquals("all three download styles recorded: $names", 3, list.size)
+        assertTrue(File(list.first { it.fileName == "Monthly-Report.pdf" }.localPath).readText().startsWith("%PDF"))
     }
 
     @Test

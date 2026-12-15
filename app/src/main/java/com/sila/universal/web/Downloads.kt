@@ -136,14 +136,25 @@ object Downloads {
             }
         }
 
-    /** Links that are file downloads even though they look like navigation (Drive / Docs export). */
+    private val DRIVE_FILE = Regex("^/file/d/([A-Za-z0-9_-]+)")
+
+    /** Links that are file downloads even though they look like navigation (Drive file / Docs export). */
     fun looksLikeDownload(u: Uri): Boolean {
         val host = u.host ?: return false
         val path = u.path.orEmpty().lowercase()
         if (host == "drive.google.com" && path.startsWith("/uc") && u.getQueryParameter("export") == "download") return true
+        if (host == "drive.google.com" && DRIVE_FILE.containsMatchIn(u.path.orEmpty())) return true
         if (host == "docs.google.com" && path.contains("/export")) return true
         if (host.endsWith("googleusercontent.com") && path.contains("/download")) return true
         return Regex("\\.(pdf|xlsx|xls|csv|docx|doc|pptx|zip)$").containsMatchIn(path)
+    }
+
+    /** Drive "view" links (drive.google.com/file/d/ID/view) → direct download link; others unchanged. */
+    fun directDownloadUrl(url: String): String {
+        val u = Uri.parse(url)
+        if (u.host != "drive.google.com") return url
+        val id = DRIVE_FILE.find(u.path.orEmpty())?.groupValues?.get(1) ?: return url
+        return "https://drive.google.com/uc?export=download&id=$id"
     }
 
     /**
@@ -161,20 +172,49 @@ object Downloads {
             return true;
           }
           function send(name, mime, dataUrl) { post('saveFile', { name: name || '', mime: mime || '', dataUrl: dataUrl }); }
-          function grab(href, name) {
+          // Remember blobs this frame creates, so a download still works after the page revokes the URL.
+          var blobs = {}, order = [];
+          var oCreate = URL.createObjectURL;
+          URL.createObjectURL = function (o) {
+            var u = oCreate.apply(URL, arguments);
+            try { if (o instanceof Blob) { blobs[u] = o; order.push(u); if (order.length > 25) delete blobs[order.shift()]; } } catch (e) {}
+            return u;
+          };
+          function readBlob(b, name, mime) {
+            var fr = new FileReader(); fr.onload = function () { send(name, mime || b.type, fr.result); }; fr.readAsDataURL(b);
+          }
+          function grab(href, name, mime) {
             if (!href) return false;
             if (href.indexOf('data:') === 0) { send(name, href.substring(5, href.indexOf(';')), href); return true; }
             if (href.indexOf('blob:') === 0) {
-              fetch(href).then(function (r) { return r.blob(); }).then(function (b) {
-                var fr = new FileReader(); fr.onload = function () { send(name, b.type, fr.result); }; fr.readAsDataURL(b);
-              });
+              if (blobs[href]) { readBlob(blobs[href], name, mime); return true; }
+              fetch(href).then(function (r) { return r.blob(); }).then(function (b) { readBlob(b, name, mime); }).catch(function () {});
               return true;
             }
             return false;
           }
+          function isFileLink(a) { return a && a.href && (a.href.indexOf('blob:') === 0 || a.href.indexOf('data:') === 0); }
+          // FileSaver-style downloads: a.dispatchEvent(new MouseEvent('click')) on a link not in the page.
+          var oDispatch = EventTarget.prototype.dispatchEvent;
+          EventTarget.prototype.dispatchEvent = function (ev) {
+            if (ev && ev.type === 'click' && this instanceof HTMLAnchorElement && isFileLink(this) && !this.isConnected) {
+              grab(this.href, this.getAttribute('download')); return false;
+            }
+            return oDispatch.apply(this, arguments);
+          };
+          // The app asks every frame for a blob it saw as a download; only the frame that owns it answers.
+          function listen() {
+            if (!window.SilaNativeBridge || window.__silaListen) return; window.__silaListen = true;
+            SilaNativeBridge.addEventListener('message', function (e) {
+              var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+              if (m && m.event === 'grabBlob' && blobs[m.url]) grab(m.url, m.name, m.mime);
+            });
+            post('hello', {});
+          }
+          listen(); document.addEventListener('DOMContentLoaded', listen);
           document.addEventListener('click', function (e) {
             var a = e.target && e.target.closest ? e.target.closest('a') : null;
-            if (a && a.href && (a.href.indexOf('blob:') === 0 || a.href.indexOf('data:') === 0)) {
+            if (isFileLink(a)) {
               if (grab(a.href, a.getAttribute('download'))) { e.preventDefault(); e.stopPropagation(); }
             }
           }, true);

@@ -152,5 +152,29 @@ class DownloadAndPrintTest {
         assertTrue(Downloads.looksLikeDownload(u("https://example.com/files/report.pdf")))
         assertFalse(Downloads.looksLikeDownload(u("https://script.google.com/macros/s/abc/exec")))
         assertFalse(Downloads.looksLikeDownload(u("https://drive.google.com/drive/folders/abc")))
+        assertTrue(Downloads.looksLikeDownload(u("https://drive.google.com/file/d/1AbC_xyz-9/view?usp=drivesdk")))
+    }
+
+    @Test
+    fun driveViewLink_becomesDirectDownload() {
+        assertEquals("https://drive.google.com/uc?export=download&id=1AbC_xyz-9",
+            Downloads.directDownloadUrl("https://drive.google.com/file/d/1AbC_xyz-9/view?usp=drivesdk"))
+        assertEquals("https://example.com/a.pdf", Downloads.directDownloadUrl("https://example.com/a.pdf"))
+    }
+
+    @Test
+    fun dataUrlDownloadStart_isRecorded() {
+        val p = runBlocking { g.projects.save(null, "A", "https://script.google.com/macros/s/A/exec") }
+        val bridge = NativeBridge(app, p.id, CoroutineScope(Dispatchers.Main), onOpenOffline = {})
+        bridge.onDownloadStart(pdfDataUrl("nav"), null, null, "application/pdf")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        var list = runBlocking { g.downloads.list(p.id) }
+        for (i in 0 until 50) {
+            if (list.isNotEmpty()) break
+            Thread.sleep(100); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            list = runBlocking { g.downloads.list(p.id) }
+        }
+        assertEquals(1, list.size)
+        assertTrue(list[0].fileName.endsWith(".pdf"))
     }
 }
