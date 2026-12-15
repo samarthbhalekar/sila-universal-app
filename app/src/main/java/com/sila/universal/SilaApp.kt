@@ -3,6 +3,7 @@ package com.sila.universal
 import android.app.Application
 import android.content.Context
 import com.sila.universal.data.AppDatabase
+import com.sila.universal.data.DownloadRepository
 import com.sila.universal.data.OfflineRepository
 import com.sila.universal.data.ProjectRepository
 import com.sila.universal.data.SecureStore
@@ -25,10 +26,12 @@ class Graph(
     val secure: TokenStore,
     val api: SilaApi,
     val db: AppDatabase,
+    exportDownloadsToPublic: Boolean = true,
 ) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val projects = ProjectRepository(db, secure, ctx)
     val offline = OfflineRepository(db, ctx)
+    val downloads = DownloadRepository(db, ctx, exportDownloadsToPublic)
     val syncEngine = SyncEngine(db, offline, api, secure)
     val connectivity = ConnectivityMonitor(ctx) { syncNow() }
 

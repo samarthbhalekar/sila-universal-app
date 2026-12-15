@@ -1,4 +1,4 @@
-name: Build, test and release Central Project Hub APK
+name: Build, test and release SAM - Central Script APK
 
 on:
   push:
@@ -48,8 +48,8 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/*.apk   out/CentralProjectHub-debug.apk
-          cp app/build/outputs/apk/release/*.apk out/CentralProjectHub-release.apk
+          cp app/build/outputs/apk/debug/*.apk   out/SAM-Central-Script.apk
+          cp app/build/outputs/apk/release/*.apk out/SAM-Central-Script-release.apk
           ls -l out
 
       - name: Upload test reports
@@ -62,7 +62,7 @@ jobs:
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: CentralProjectHub-APK
+          name: SAM-APK
           path: out/*.apk
 
   device-test:
@@ -106,16 +106,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: CentralProjectHub-APK
+          name: SAM-APK
           path: out
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: Central Project Hub v2.0.${{ github.run_number }}
+          tag_name: v3.0.${{ github.run_number }}
+          name: SAM - Central Script v3.0.${{ github.run_number }}
           make_latest: true
           body: |
-            Central Project Hub v2.0.${{ github.run_number }} – built and tested by GitHub Actions.
-            - CentralProjectHub-debug.apk – install this on your phone
-            - CentralProjectHub-release.apk – optimised build
+            SAM - Central Script v3.0.${{ github.run_number }} – built and tested by GitHub Actions.
+            - SAM-Central-Script.apk – install this on your phone (tested on the Android 14 emulator)
+            - SAM-Central-Script-release.apk – optimised build
             Android 8.0+ (tested on an Android 14 emulator).
           files: out/*.apk

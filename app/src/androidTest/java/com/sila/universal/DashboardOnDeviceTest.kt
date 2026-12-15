@@ -68,6 +68,6 @@ class DashboardOnDeviceTest {
         assertTrue("Page viewport must be full height, was $innerH css px", innerH > 400)
 
         rule.onNodeWithTag("btn_home").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Central Project Hub")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("app_title")).fetchSemanticsNodes().isNotEmpty() }
     }
 }

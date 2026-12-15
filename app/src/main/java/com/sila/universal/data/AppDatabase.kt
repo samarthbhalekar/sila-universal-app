@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingOpEntity::class,
         PhotoEntity::class,
         SyncLogEntity::class,
+        DownloadEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ops(): PendingOpDao
     abstract fun photos(): PhotoDao
     abstract fun logs(): SyncLogDao
+    abstract fun downloads(): DownloadDao
 
     companion object {
         /** v1 -> v2: project description, icon, colour and "recently opened" tracking. */
@@ -39,11 +41,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: project-wise download history. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `downloads` (`id` TEXT NOT NULL, `projectId` TEXT NOT NULL, " +
+                        "`fileName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, " +
+                        "`localPath` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `sourceUrl` TEXT, `publicUri` TEXT, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_projectId` ON `downloads` (`projectId`)")
+            }
+        }
+
         fun build(context: Context, name: String? = DB_NAME): AppDatabase {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             else Room.databaseBuilder(context, AppDatabase::class.java, name)
             // Never destroy local/pending data: only explicit migrations, no destructive fallback.
-            return b.addMigrations(MIGRATION_1_2).build()
+            return b.addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         }
 
         const val DB_NAME = "sila_universal.db"

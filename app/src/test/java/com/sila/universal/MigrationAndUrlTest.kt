@@ -65,4 +65,26 @@ class MigrationAndUrlTest {
         assertEquals(0L, p.lastOpenedAt)
         db.close()
     }
+
+    /** v2 database (no downloads table) opened with v3 code: history table is created, projects kept. */
+    @Test
+    fun migration2to3_addsDownloadHistory() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration23_test.db"
+        ctx.deleteDatabase(name)
+        AppDatabase.build(ctx, name).apply {
+            projects().upsert(com.sila.universal.data.ProjectEntity("p2", "Kept", "https://script.google.com/macros/s/Y/exec", 1, 1))
+            close()
+        }
+        val raw = SQLiteDatabase.openDatabase(ctx.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
+        raw.execSQL("DROP TABLE downloads")
+        raw.version = 2
+        raw.close()
+
+        val db = AppDatabase.build(ctx, name)
+        assertEquals("Kept", db.projects().get("p2")!!.name)
+        com.sila.universal.data.DownloadRepository(db, ctx, false).record("p2", "After migration.pdf", "application/pdf", byteArrayOf(1))
+        assertEquals(1, db.downloads().list("p2").size)
+        db.close()
+    }
 }

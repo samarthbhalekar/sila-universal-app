@@ -19,6 +19,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sila.universal.ui.AddEditProjectScreen
+import com.sila.universal.ui.DownloadsScreen
+import com.sila.universal.ui.PrintPreviewScreen
 import com.sila.universal.ui.EntityListScreen
 import com.sila.universal.ui.HomeScreen
 import com.sila.universal.ui.OfflineFormScreen
@@ -35,6 +37,10 @@ object Routes {
     const val ENTITY = "entity/{id}/{entity}"
     const val FORM = "form/{id}/{entity}?recordId={recordId}"
     const val SETTINGS = "settings"
+    const val DOWNLOADS = "downloads/{id}"
+    const val PRINT = "print"
+
+    fun downloads(id: String) = "downloads/$id"
 
     fun edit(id: String? = null) = if (id == null) "edit" else "edit?id=$id"
     fun run(id: String) = "run/$id"
@@ -59,6 +65,9 @@ object Sessions {
 }
 
 class MainActivity : ComponentActivity() {
+    /** Exposed for on-device tests only. */
+    internal var navController: androidx.navigation.NavHostController? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as SilaApp
@@ -74,6 +83,7 @@ class MainActivity : ComponentActivity() {
             }
             SilaTheme(themeMode) {
                 val nav = rememberNavController()
+                navController = nav
                 NavHost(nav, startDestination = Routes.HOME) {
                     composable(Routes.HOME) {
                         HomeScreen(
@@ -83,6 +93,7 @@ class MainActivity : ComponentActivity() {
                             onRun = { nav.navigate(Routes.run(it)) },
                             onOffline = { nav.navigate(Routes.offline(it)) },
                             onSettings = { nav.navigate(Routes.SETTINGS) },
+                            onDownloads = { nav.navigate(Routes.downloads(it)) },
                         )
                     }
                     composable(
@@ -97,6 +108,8 @@ class MainActivity : ComponentActivity() {
                             app = app, projectId = id,
                             onExit = { nav.popBackStack(Routes.HOME, inclusive = false) },
                             onOffline = { nav.navigate(Routes.offline(id)) },
+                            onDownloads = { nav.navigate(Routes.downloads(id)) },
+                            onPrint = { nav.navigate(Routes.PRINT) { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.OFFLINE) { e ->
@@ -124,6 +137,13 @@ class MainActivity : ComponentActivity() {
                         val id = e.arguments?.getString("id") ?: return@composable
                         val ent = e.arguments?.getString("entity") ?: return@composable
                         OfflineFormScreen(app, id, ent, e.arguments?.getString("recordId"), onDone = { nav.popBackStack() })
+                    }
+                    composable(Routes.DOWNLOADS) { e ->
+                        val id = e.arguments?.getString("id") ?: return@composable
+                        DownloadsScreen(app, id, onBack = { nav.popBackStack() })
+                    }
+                    composable(Routes.PRINT) {
+                        PrintPreviewScreen(onBack = { nav.popBackStack() })
                     }
                     composable(Routes.SETTINGS) {
                         SettingsScreen(app, themeMode, onThemeChange = { themeMode = it; app.graph.secure.darkMode = it }, onBack = { nav.popBackStack() })

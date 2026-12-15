@@ -1,11 +1,13 @@
-# Central Project Hub
+# SAM – Central Script
+
+*(formerly Central Project Hub – same app, same package `com.sila.centralhub`, same signing key, so it updates in place and keeps all projects and data.)*
 
 Native Android app (Kotlin · Jetpack Compose · WebView · Room · WorkManager) that opens all your
 Google Apps Script dashboards in one place – full screen, with their own logins – plus an offline
 data-entry and auto-sync framework.
 
 ## Download
-Latest APK: **[Releases](../../releases/latest)** → `CentralProjectHub-debug.apk`
+Latest APK: **[Releases](../../releases/latest)** → `SAM-Central-Script.apk`
 Android 8.0+ (built for Android 14 / Motorola Edge 50 Pro). Every build is compiled, tested and
 published automatically by GitHub Actions (`.github/workflows/build-apk.yml`).
 
@@ -16,11 +18,29 @@ published automatically by GitHub Actions (`.github/workflows/build-apk.yml`).
 4. Later versions install over the old one and keep your projects (same signing key).
 
 ## First use
-1. Open **Central Project Hub** – the main menu opens directly (no app login).
+1. Open **SAM** – the main menu opens directly (no app login).
 2. **Add New Project** → name, Apps Script `/exec` URL, optional description, icon, colour → **Save**.
 3. Tap the project card → the dashboard opens full screen. Use its own login as usual.
    Toolbar: **Back** (page history) · **Home** (main menu) · **Refresh** · **Full screen**.
 4. File upload / camera, and PDF / Excel downloads (saved to *Downloads*) work inside the dashboard.
+
+## Download Management (per project)
+Every file downloaded from a dashboard (PDF, Excel, CSV… via blob/data links, direct links or Drive/Docs
+export links) is saved in app-managed storage for **that project only** and listed under the dashboard's
+⬇ **Downloads** button (also *Download history* in the project card menu): S.No, file name, date, time,
+type, size. Actions: Open, **Rename** (renames the stored file; extension kept), **Download again** (fresh
+copy into the phone's Downloads folder), Share, **Delete** (with confirmation; removes the stored file and
+the entry). History survives app restarts and updates. Google Sheets / Drive are never changed by these
+actions – Drive-side history would need an Apps Script change.
+
+## Print View → Print Preview + printer selection
+Android WebView has no print dialog of its own, so the app catches a dashboard's `window.print()` and
+"Print View" pop-ups (`window.open('')` + `document.write`) and shows an in-app **Print Preview**: full
+report with its own styles, charts captured as images, page size (A4/A3/A5/Letter/Legal), portrait /
+landscape, zoom, page navigation, Cancel. **Select printer & Print** opens Android's native print framework,
+which lists the printers this phone can use: Wi-Fi/network printers (built-in Default Print Service /
+Mopria), Bluetooth or USB printers through their maker's print-service app, and Save as PDF. The app does not
+invent printer lists. In desktop/mobile Chrome the dashboards keep using the browser's own print dialog.
 
 ## Offline data entry – what needs integration
 | Project type | Online dashboard | Offline entry + auto sync |
@@ -50,7 +70,10 @@ fake a browser to get around Google's rule.
   restart persistence, Room migration v1→v2, URL validation, main menu without login,
   add / edit / delete project and counter.
 - `app/src/androidTest` (Android 14 emulator): installs the APK, opens a dashboard and checks the
-  WebView fills the screen, Home returns to the main menu.
+  WebView fills the screen, Home returns to the main menu; a page using blob PDF download + Print View
+  goes through the real hooks into Download History and Print Preview; Print opens Android's printer dialog.
+- JVM: download history per project, unique names, rename/delete, restart persistence, project removal,
+  migration v2→v3, print preview page setup.
 
 ## Signing
 Debug and default release builds use the fixed key in `keystore/debug.keystore` so updates install
@@ -59,3 +82,8 @@ over each other. For a private release key add repository secrets `SILA_KEYSTORE
 
 ## Build locally
 Android Studio → Open → wait for Gradle sync → Run. Or `./gradlew testDebugUnitTest assembleDebug`.
+
+## Branding
+App name **SAM**, full name **SAM – Central Script**. Logo files: `app/src/main/res/drawable-nodpi/sam_logo.png` (in-app) and
+`ic_launcher_foreground.png` (adaptive launcher icon, keep artwork inside the centre 66%). Replace both with the official logo and push –
+GitHub Actions rebuilds the APK.

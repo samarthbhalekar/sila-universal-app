@@ -63,8 +63,10 @@ class ProjectRepository(private val db: AppDatabase, private val secure: TokenSt
             db.schemas().clear(id)
             db.logs().clearProject(id)
             photos.forEach { db.photos().delete(it.photoId) }
+            db.downloads().clearProject(id)
             db.projects().delete(id)
         }
+        File(ctx.filesDir, "downloads/$id").deleteRecursively()
         photos.forEach { File(it.localPath).delete() }
         File(ctx.filesDir, "photos/$id").deleteRecursively()
         secure.clearSession(id)

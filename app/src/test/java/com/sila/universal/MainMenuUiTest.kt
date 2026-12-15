@@ -35,7 +35,8 @@ class MainMenuUiTest {
 
     @Test
     fun mainMenuOpensDirectly_withoutAnyLogin() {
-        rule.onNodeWithText("Central Project Hub").assertIsDisplayed()
+        rule.onNodeWithTag("app_title").assertIsDisplayed()
+        rule.onNodeWithText("SAM").assertIsDisplayed()
         rule.onNodeWithTag("add_project").assertIsDisplayed()
         assertEquals(0, rule.onAllNodes(hasText("Password", substring = true, ignoreCase = true)).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(hasText("Sign in", ignoreCase = true)).fetchSemanticsNodes().size)

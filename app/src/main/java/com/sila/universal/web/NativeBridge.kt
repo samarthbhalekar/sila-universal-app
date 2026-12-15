@@ -32,21 +32,24 @@ class NativeBridge(
     private val projectId: String,
     private val scope: CoroutineScope,
     private val onOpenOffline: () -> Unit,
+    private val onOpenPrint: () -> Unit = {},
+    /** Origins allowed to use the bridge; tests pass their own local test origin. */
+    private val origins: Set<String> = ALLOWED_ORIGINS,
 ) {
     private val proxies = mutableSetOf<JavaScriptReplyProxy>()
 
     @SuppressLint("RequiresFeature")
     fun install(webView: WebView): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
-        WebViewCompat.addWebMessageListener(webView, OBJECT_NAME, ALLOWED_ORIGINS, listener)
+        WebViewCompat.addWebMessageListener(webView, OBJECT_NAME, origins, listener)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(webView, Downloads.PAGE_HOOK, ALLOWED_ORIGINS)
+            WebViewCompat.addDocumentStartJavaScript(webView, Downloads.PAGE_HOOK, origins)
         }
         return true
     }
 
     private val listener = WebViewCompat.WebMessageListener { _: WebView, message: WebMessageCompat, origin: Uri, _: Boolean, reply: JavaScriptReplyProxy ->
-        if (!isAllowedOrigin(origin)) return@WebMessageListener
+        if (!isAllowedOrigin(origin) && "${origin.scheme}://${origin.host}" !in origins) return@WebMessageListener
         proxies += reply
         val req = runCatching { JSONObject(message.data ?: "") }.getOrNull() ?: return@WebMessageListener
         val id = req.opt("id")
@@ -61,7 +64,7 @@ class NativeBridge(
         }
     }
 
-    private suspend fun handle(method: String, args: JSONObject): Any {
+    internal suspend fun handle(method: String, args: JSONObject): Any {
         val g = app.graph
         return when (method) {
             "getStatus" -> status()
@@ -99,11 +102,20 @@ class NativeBridge(
             "saveFile" -> {
                 val (detected, bytes) = Downloads.decodeDataUrl(args.getString("dataUrl"))
                 val mime = args.optString("mime").ifEmpty { detected }
-                val name = Downloads.fileName(args.optString("name"), mime)
-                val uri = Downloads.save(app, name, mime, bytes)
-                android.widget.Toast.makeText(app, "Saved to Downloads: $name", android.widget.Toast.LENGTH_SHORT).show()
-                Downloads.open(app, uri, mime)
-                JSONObject().put("saved", name)
+                val d = g.downloads.record(projectId, args.optString("name"), mime, bytes)
+                android.widget.Toast.makeText(app, "Downloaded: ${d.fileName}", android.widget.Toast.LENGTH_SHORT).show()
+                openDownload(app, d)
+                JSONObject().put("saved", d.fileName).put("downloadId", d.id)
+            }
+            "print" -> {
+                PrintJobs.pending = PrintRequest(
+                    projectId = projectId,
+                    html = args.getString("html"),
+                    title = args.optString("title").ifEmpty { "Report" },
+                    baseUrl = args.optString("baseUrl").ifEmpty { null },
+                )
+                onOpenPrint()
+                JSONObject().put("preview", true)
             }
             "syncNow" -> { app.graph.syncNow(projectId); JSONObject().put("scheduled", true) }
             "openOffline" -> { onOpenOffline(); JSONObject() }

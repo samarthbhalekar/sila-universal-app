@@ -17,7 +17,13 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.net.URLDecoder
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * PDF / Excel / any file downloads coming from a dashboard.
@@ -101,18 +107,60 @@ object Downloads {
         runCatching { ctx.startActivity(Intent.createChooser(i, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+    data class Fetched(val name: String, val mime: String, val bytes: ByteArray)
+
+    /** OkHttp cookie jar that reads the WebView's cookies, so signed-in downloads work after redirects. */
+    private val webViewCookies = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val cm = CookieManager.getInstance()
+            cookies.forEach { cm.setCookie(url.toString(), it.toString()) }
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val raw = CookieManager.getInstance().getCookie(url.toString()) ?: return emptyList()
+            return raw.split(";").mapNotNull { Cookie.parse(url, it.trim()) }
+        }
+    }
+    private val http by lazy { OkHttpClient.Builder().cookieJar(webViewCookies).followRedirects(true).build() }
+
+    /** Downloads an http(s) file into memory with the dashboard's cookies. Throws when the result is a web page. */
+    suspend fun fetch(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?): Fetched =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(url).apply { userAgent?.let { header("User-Agent", it) } }.build()
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                val headerMime = r.header("Content-Type")?.substringBefore(';')?.trim()
+                val mime = mimeType?.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: headerMime ?: "application/octet-stream"
+                if (mime == "text/html") throw IOException("Got a web page instead of a file (sign-in needed?)")
+                val name = URLUtil.guessFileName(url, contentDisposition ?: r.header("Content-Disposition"), mime)
+                Fetched(name, mime, r.body?.bytes() ?: ByteArray(0))
+            }
+        }
+
+    /** Links that are file downloads even though they look like navigation (Drive / Docs export). */
+    fun looksLikeDownload(u: Uri): Boolean {
+        val host = u.host ?: return false
+        val path = u.path.orEmpty().lowercase()
+        if (host == "drive.google.com" && path.startsWith("/uc") && u.getQueryParameter("export") == "download") return true
+        if (host == "docs.google.com" && path.contains("/export")) return true
+        if (host.endsWith("googleusercontent.com") && path.contains("/download")) return true
+        return Regex("\\.(pdf|xlsx|xls|csv|docx|doc|pptx|zip)$").containsMatchIn(path)
+    }
+
     /**
-     * Injected at document start into Apps Script frames only. Catches downloads that pages create
-     * with blob:/data: links (typical for PDF/Excel export) and hands the bytes to the app.
+     * Injected at document start into Apps Script frames only.
+     *  - Downloads made with blob:/data: links (typical PDF/Excel export) are handed to the app.
+     *  - window.print() and "Print View" popups (window.open('') + document.write) are sent to the
+     *    app's print preview, because Android WebView has no print dialog of its own.
      */
     val PAGE_HOOK = """
         (function () {
-          if (window.__silaDl) return; window.__silaDl = true;
-          function send(name, mime, dataUrl) {
-            if (!window.SilaNativeBridge) return;
-            SilaNativeBridge.postMessage(JSON.stringify({ id: 'dl' + Date.now(), method: 'saveFile',
-              args: { name: name || '', mime: mime || '', dataUrl: dataUrl } }));
+          if (window.__silaHook) return; window.__silaHook = true;
+          function post(method, args) {
+            if (!window.SilaNativeBridge) return false;
+            SilaNativeBridge.postMessage(JSON.stringify({ id: 'h' + Date.now() + Math.random(), method: method, args: args }));
+            return true;
           }
+          function send(name, mime, dataUrl) { post('saveFile', { name: name || '', mime: mime || '', dataUrl: dataUrl }); }
           function grab(href, name) {
             if (!href) return false;
             if (href.indexOf('data:') === 0) { send(name, href.substring(5, href.indexOf(';')), href); return true; }
@@ -135,9 +183,58 @@ object Downloads {
             if (this.href && (this.href.indexOf('blob:') === 0 || this.href.indexOf('data:') === 0)) { grab(this.href, this.getAttribute('download')); return; }
             return oc.apply(this, arguments);
           };
+
+          function snapshot(doc) {
+            var root = doc.documentElement.cloneNode(true);
+            var sc = doc.querySelectorAll('canvas'), dc = root.querySelectorAll('canvas');
+            for (var i = 0; i < sc.length && i < dc.length; i++) {
+              try {
+                var img = doc.createElement('img');
+                img.src = sc[i].toDataURL('image/png');
+                img.style.width = sc[i].style.width || (sc[i].clientWidth || sc[i].width) + 'px';
+                img.style.height = sc[i].style.height || (sc[i].clientHeight || sc[i].height) + 'px';
+                img.style.maxWidth = '100%';
+                dc[i].parentNode.replaceChild(img, dc[i]);
+              } catch (e) {}
+            }
+            var si = doc.querySelectorAll('input,textarea,select'), di = root.querySelectorAll('input,textarea,select');
+            for (var j = 0; j < si.length && j < di.length; j++) {
+              var a = si[j], b = di[j];
+              if (a.tagName === 'TEXTAREA') b.textContent = a.value;
+              else if (a.tagName === 'SELECT') {
+                for (var k = 0; k < b.options.length; k++) {
+                  if (k === a.selectedIndex) b.options[k].setAttribute('selected', 'selected'); else b.options[k].removeAttribute('selected');
+                }
+              } else if (a.type === 'checkbox' || a.type === 'radio') {
+                if (a.checked) b.setAttribute('checked', 'checked'); else b.removeAttribute('checked');
+              } else b.setAttribute('value', a.value);
+            }
+            var scripts = root.querySelectorAll('script');
+            for (var s = 0; s < scripts.length; s++) scripts[s].parentNode.removeChild(scripts[s]);
+            return '<!DOCTYPE html>' + root.outerHTML;
+          }
+          function requestPrint(doc, title) {
+            var href = doc.location ? String(doc.location.href) : '';
+            var base = href && href !== 'about:blank' ? href : String(location.href);
+            return post('print', { html: snapshot(doc), title: title || doc.title || document.title || 'Report', baseUrl: base });
+          }
+          window.__silaRequestPrint = requestPrint;
+          var nativePrint = window.print;
+          window.print = function () { if (!requestPrint(document)) return nativePrint.apply(window, arguments); };
+
           var ow = window.open;
           window.open = function (u) {
             if (typeof u === 'string' && (u.indexOf('blob:') === 0 || u.indexOf('data:') === 0)) { grab(u, ''); return null; }
+            if (!u || u === 'about:blank') {
+              var f = document.createElement('iframe');
+              f.style.cssText = 'position:fixed;left:-10000px;top:0;width:900px;height:700px;border:0;visibility:hidden';
+              (document.body || document.documentElement).appendChild(f);
+              var w = f.contentWindow;
+              w.print = function () { requestPrint(f.contentDocument, f.contentDocument.title); };
+              w.close = function () { setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 1500); };
+              w.focus = function () {};
+              return w;
+            }
             return ow.apply(window, arguments);
           };
         })();

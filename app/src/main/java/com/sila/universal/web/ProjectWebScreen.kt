@@ -41,11 +41,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -108,9 +111,17 @@ const val WEBVIEW_TAG = "dashboard_webview"
  * Full-screen dashboard. The WebView fills all space between a slim toolbar (Back · Home · Refresh)
  * and the bottom of the screen; the toolbar can be hidden for an edge-to-edge view.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffline: () -> Unit) {
+fun ProjectWebScreen(
+    app: SilaApp,
+    projectId: String,
+    onExit: () -> Unit,
+    onOffline: () -> Unit,
+    onDownloads: () -> Unit = {},
+    onPrint: () -> Unit = {},
+) {
     val g = app.graph
     val ctx = LocalContext.current
     val project by g.projects.observe(projectId).collectAsState(initial = null)
@@ -127,7 +138,8 @@ fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffl
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val bridge = remember(projectId) { NativeBridge(app, projectId, scope, onOffline) }
+    val bridge = remember(projectId) { NativeBridge(app, projectId, scope, onOffline, onPrint) }
+    val downloadCount by g.downloads.count(projectId).collectAsState(initial = 0)
 
     LaunchedEffect(projectId) { g.projects.markOpened(projectId) }
 
@@ -239,11 +251,17 @@ fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffl
                         )
                     }
                 }
+                IconButton(onClick = onDownloads, modifier = Modifier.testTag("btn_downloads")) {
+                    BadgedBox(badge = { if (downloadCount > 0) Badge { Text(downloadCount.toString()) } }) {
+                        Icon(Icons.Default.Download, "Downloads")
+                    }
+                }
                 IconButton(onClick = { error = null; webView?.reload() }, modifier = Modifier.testTag("btn_refresh")) { Icon(Icons.Default.Refresh, "Refresh") }
                 IconButton(onClick = { fullScreen = true }) { Icon(Icons.Default.Fullscreen, "Full screen") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Download history") }, onClick = { menu = false; onDownloads() })
                         DropdownMenuItem(text = { Text("Offline data & sync") }, onClick = { menu = false; onOffline() })
                         DropdownMenuItem(text = { Text("Sync now") }, onClick = { menu = false; g.syncNow(projectId) })
                         DropdownMenuItem(text = { Text("Open in Chrome") }, onClick = {
@@ -294,6 +312,10 @@ fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffl
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                     val u = request.url
                                     if (u.scheme == "https" && isInAppHost(u.host)) return false
+                                    if (u.scheme == "https" && Downloads.looksLikeDownload(u)) {
+                                        scope.launch { downloadToHistory(app, projectId, u.toString(), view.settings.userAgentString, null, null) }
+                                        return true
+                                    }
                                     if (!request.isForMainFrame && u.scheme == "https") return false
                                     try {
                                         val i = if (u.scheme == "intent") Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME).apply {
@@ -360,8 +382,13 @@ fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffl
 
                             setDownloadListener { dlUrl, ua, disposition, mime, _ ->
                                 when {
-                                    dlUrl.startsWith("data:") -> scope.launchSave(app, dlUrl, null)
-                                    dlUrl.startsWith("http") -> Downloads.http(c, dlUrl, ua, disposition, mime)
+                                    dlUrl.startsWith("data:") -> scope.launch {
+                                        runCatching {
+                                            val (m, bytes) = Downloads.decodeDataUrl(dlUrl)
+                                            openDownload(app, g.downloads.record(projectId, null, m, bytes))
+                                        }
+                                    }
+                                    dlUrl.startsWith("http") -> scope.launch { downloadToHistory(app, projectId, dlUrl, ua, disposition, mime) }
                                     // blob: links are handled by the page hook (Downloads.PAGE_HOOK)
                                     else -> {}
                                 }
@@ -407,18 +434,6 @@ fun ProjectWebScreen(app: SilaApp, projectId: String, onExit: () -> Unit, onOffl
                     TextButton(onClick = onExit) { Text("Back to main menu") }
                 }
             }
-        }
-    }
-}
-
-private fun CoroutineScope.launchSave(app: SilaApp, dataUrl: String, name: String?) {
-    launch {
-        runCatching {
-            val (mime, bytes) = Downloads.decodeDataUrl(dataUrl)
-            val file = Downloads.fileName(name, mime)
-            val uri = Downloads.save(app, file, mime, bytes)
-            android.widget.Toast.makeText(app, "Saved to Downloads: $file", android.widget.Toast.LENGTH_SHORT).show()
-            Downloads.open(app, uri, mime)
         }
     }
 }

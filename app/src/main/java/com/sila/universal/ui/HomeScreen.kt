@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -88,6 +89,7 @@ fun HomeScreen(
     onRun: (String) -> Unit,
     onOffline: (String) -> Unit,
     onSettings: () -> Unit,
+    onDownloads: (String) -> Unit = {},
 ) {
     val g = app.graph
     val projects by g.projects.projects.collectAsState(initial = emptyList())
@@ -159,6 +161,7 @@ fun HomeScreen(
                         onOpen = { if (online) onRun(p.id) else onOffline(p.id) },
                         onEdit = { onEdit(p.id) },
                         onOffline = { onOffline(p.id) },
+                        onDownloads = { onDownloads(p.id) },
                         onDelete = { scope.launch { removeTarget = p to g.projects.openCount(p.id) } },
                     )
                 }
@@ -198,8 +201,8 @@ private fun Header(total: Int, pending: Int, problems: Int, online: Boolean, syn
                 SilaLogo(42)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Central Project Hub", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Text("All your Apps Script dashboards", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                    Text("SAM", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.testTag("app_title"))
+                    Text("Central Script · All your Apps Script dashboards", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
                 IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings", tint = Color.White) }
             }
@@ -292,6 +295,7 @@ private fun ProjectCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onOffline: () -> Unit,
+    onDownloads: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val pending by app.graph.offline.openOpCount(p.id).collectAsState(initial = 0)
@@ -319,6 +323,8 @@ private fun ProjectCard(
                     DropdownMenu(more, onDismissRequest = { more = false }) {
                         DropdownMenuItem(text = { Text("Edit project") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
                             onClick = { more = false; onEdit() }, modifier = Modifier.testTag("menu_edit"))
+                        DropdownMenuItem(text = { Text("Download history") }, leadingIcon = { Icon(Icons.Default.Download, null) },
+                            onClick = { more = false; onDownloads() })
                         DropdownMenuItem(text = { Text("Offline data & sync") }, leadingIcon = { Icon(Icons.Default.CloudOff, null) },
                             onClick = { more = false; onOffline() })
                         DropdownMenuItem(text = { Text("Sync now") }, leadingIcon = { Icon(Icons.Default.Sync, null) },

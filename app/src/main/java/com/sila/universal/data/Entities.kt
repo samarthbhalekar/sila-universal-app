@@ -134,3 +134,20 @@ data class SyncLogEntity(
     val level: String,
     val message: String,
 )
+
+/** A file downloaded from a project's dashboard, kept in app-managed storage (per project). */
+@Entity(tableName = "downloads", indices = [Index(value = ["projectId"])])
+data class DownloadEntity(
+    @PrimaryKey val id: String,
+    val projectId: String,
+    /** Current file name (renaming changes the real stored file, not just this label). */
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    /** Absolute path of the managed copy: files/downloads/<projectId>/<fileName> */
+    val localPath: String,
+    val createdAt: Long,
+    val sourceUrl: String? = null,
+    /** Copy exported to the phone's public Downloads folder (MediaStore Uri), if any. */
+    val publicUri: String? = null,
+)

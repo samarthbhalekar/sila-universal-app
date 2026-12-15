@@ -62,14 +62,14 @@ fun SyncChips(syncState: String, pending: Int, photos: Int) {
     }
 }
 
+/** App logo (SAM – Central Script). Replace res/drawable-nodpi/sam_logo.png to change it. */
 @Composable
 fun SilaLogo(size: Int = 40) {
-    Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(SilaBlue),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("S", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size * 0.55).sp)
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.sila.universal.R.drawable.sam_logo),
+        contentDescription = "SAM – Central Script",
+        modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size / 4.6).dp)),
+    )
 }
 
 @Composable

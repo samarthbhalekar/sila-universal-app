@@ -19,6 +19,6 @@ class TestApp : SilaApp() {
                 this, Configuration.Builder().setMinimumLoggingLevel(Log.DEBUG).setExecutor(SynchronousExecutor()).build()
             )
         }
-        return Graph(this, InMemoryTokenStore(), server, AppDatabase.build(this, null))
+        return Graph(this, InMemoryTokenStore(), server, AppDatabase.build(this, null), exportDownloadsToPublic = false)
     }
 }

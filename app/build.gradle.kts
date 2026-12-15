@@ -16,8 +16,8 @@ android {
         applicationId = "com.sila.centralhub"
         minSdk = 26          // Android 8.0+
         targetSdk = 34       // Android 14 (Motorola Edge 50 Pro ships with Android 14)
-        versionCode = 200 + runNumber
-        versionName = "2.0.$runNumber"
+        versionCode = 300 + runNumber
+        versionName = "3.0.$runNumber"
         vectorDrawables { useSupportLibrary = true }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -144,4 +144,5 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.work:work-testing:2.9.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }

@@ -169,3 +169,27 @@ interface SyncLogDao {
     @Query("DELETE FROM sync_log WHERE projectId = :projectId")
     suspend fun clearProject(projectId: String)
 }
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads WHERE projectId = :projectId ORDER BY createdAt DESC")
+    fun observe(projectId: String): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE projectId = :projectId ORDER BY createdAt DESC")
+    suspend fun list(projectId: String): List<DownloadEntity>
+
+    @Query("SELECT COUNT(*) FROM downloads WHERE projectId = :projectId")
+    fun observeCount(projectId: String): Flow<Int>
+
+    @Query("SELECT * FROM downloads WHERE id = :id")
+    suspend fun get(id: String): DownloadEntity?
+
+    @Upsert
+    suspend fun upsert(d: DownloadEntity)
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM downloads WHERE projectId = :projectId")
+    suspend fun clearProject(projectId: String)
+}

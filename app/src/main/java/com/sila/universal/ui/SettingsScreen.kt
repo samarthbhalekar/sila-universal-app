@@ -71,7 +71,7 @@ fun SettingsScreen(app: SilaApp, themeMode: String, onThemeChange: (String) -> U
             )
 
             SectionTitle("About")
-            Text("Central Project Hub ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text("SAM – Central Script ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
             Text("Device ID: ${app.graph.secure.deviceId.take(8)}…", style = MaterialTheme.typography.bodySmall)
         }
     }
