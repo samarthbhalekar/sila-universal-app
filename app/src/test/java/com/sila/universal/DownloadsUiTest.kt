@@ -1,6 +1,7 @@
 package com.sila.universal
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,7 +61,8 @@ class DownloadsUiTest {
         assertEquals("June Site Report.pdf", renamed.fileName)
         assertTrue(File(renamed.localPath).exists())
 
-        // Delete
+        // Delete (wait until the list itself shows the new name, not just the snackbar)
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("delete_June Site Report.pdf")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("delete_June Site Report.pdf").performClick()
         rule.onNodeWithTag("delete_confirm").performClick()
         waitText("No downloads yet")
