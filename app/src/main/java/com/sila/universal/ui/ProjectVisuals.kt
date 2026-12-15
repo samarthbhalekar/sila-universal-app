@@ -51,8 +51,8 @@ val ProjectIcons: List<Pair<String, ImageVector>> = listOf(
 )
 
 val ProjectColors: List<Color> = listOf(
-    Color(0xFF2F6FED), Color(0xFF00A3A3), Color(0xFF7C4DFF), Color(0xFFF59E0B),
-    Color(0xFFE5484D), Color(0xFF16A34A), Color(0xFFDB2777), Color(0xFF475569),
+    Color(0xFFC62828), Color(0xFF00A3A3), Color(0xFF7C4DFF), Color(0xFFF59E0B),
+    Color(0xFF2F6FED), Color(0xFF16A34A), Color(0xFFDB2777), Color(0xFF475569),
 )
 
 fun iconFor(key: String): ImageVector = ProjectIcons.firstOrNull { it.first == key }?.second ?: Icons.Default.Dashboard

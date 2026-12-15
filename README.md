@@ -84,6 +84,6 @@ over each other. For a private release key add repository secrets `SILA_KEYSTORE
 Android Studio → Open → wait for Gradle sync → Run. Or `./gradlew testDebugUnitTest assembleDebug`.
 
 ## Branding
-App name **SAM**, full name **SAM – Central Script**. Logo files: `app/src/main/res/drawable-nodpi/sam_logo.png` (in-app) and
-`ic_launcher_foreground.png` (adaptive launcher icon, keep artwork inside the centre 66%). Replace both with the official logo and push –
+App name **SAM**, full name **SAM – Central Script**. Icon and in-app logo are made from the supplied SAM logo (red tile, white lettering), and the app theme uses the same red/white colours (light by default, dark optional). Logo files: `app/src/main/res/drawable-nodpi/sam_logo.png` (in-app) and
+`ic_launcher_foreground.png` + `ic_launcher_background.png` (adaptive launcher icon, artwork kept inside the centre 66%). Replace both with the official logo and push –
 GitHub Actions rebuilds the APK.

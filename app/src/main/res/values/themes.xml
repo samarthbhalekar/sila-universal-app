@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sila_blue">#0B4FA8</color>
-    <color name="launcher_bg">#0B4FA8</color>
+    <color name="sila_blue">#B71C1C</color>
+    <color name="launcher_bg">#C62828</color>
     <style name="Theme.Sila" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@color/sila_blue</item>
         <item name="android:windowBackground">@android:color/white</item>

@@ -23,7 +23,7 @@ class InMemoryTokenStore : TokenStore {
     override fun user(projectId: String) = m["u_$projectId"]
     override fun saveSession(projectId: String, token: String, user: String?) { m["t_$projectId"] = token; m["u_$projectId"] = user }
     override fun clearSession(projectId: String) { m.remove("t_$projectId"); m.remove("u_$projectId") }
-    override var darkMode: String = "dark"
+    override var darkMode: String = "light"
 }
 
 /**
@@ -69,7 +69,7 @@ class SecureStore(context: Context) : TokenStore {
     }
 
     override var darkMode: String
-        get() = prefs.getString("dark_mode", "dark") ?: "dark"
+        get() = prefs.getString("dark_mode", "light") ?: "light"
         set(v) { prefs.edit().putString("dark_mode", v).apply() }
 
     private companion object { const val FILE = "sila_secure" }

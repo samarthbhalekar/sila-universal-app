@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SAM – Central Script launcher icon, made from the supplied logo.
+     Background: the logo's red gradient. Foreground: the white SAM / CENTRAL SCRIPT artwork,
+     kept inside the adaptive-icon safe zone so no launcher shape crops it. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/launcher_bg" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

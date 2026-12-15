@@ -46,7 +46,7 @@ fun SettingsScreen(app: SilaApp, themeMode: String, onThemeChange: (String) -> U
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             SectionTitle("Appearance")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to "Dark", "light" to "Light", "system" to "System").forEach { (k, l) ->
+                listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (k, l) ->
                     FilterChip(selected = themeMode == k, onClick = { onThemeChange(k) }, label = { Text(l) })
                 }
             }

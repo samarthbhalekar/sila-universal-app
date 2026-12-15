@@ -11,43 +11,53 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-val SilaBlue = Color(0xFF2F6FED)
+// Brand colours taken from the SAM – Central Script logo (red tile, white lettering).
+val SamRed = Color(0xFFC62828)
+val SamRedDark = Color(0xFFA3141B)
+val SamRedLight = Color(0xFFFF8A80)
+val SilaBlue = Color(0xFF2F6FED)        // info colour (e.g. "Syncing"), not the brand colour
 val SilaBlueLight = Color(0xFF6EA0FF)
-val SilaNavy = Color(0xFF0B1426)
+val SilaNavy = Color(0xFF161112)
 val SilaGreen = Color(0xFF22A55B)
 val SilaAmber = Color(0xFFE09A1A)
 val SilaRed = Color(0xFFE5484D)
 val SilaGrey = Color(0xFF8B95A7)
 
-val HeaderGradient = Brush.linearGradient(listOf(Color(0xFF1E4FD8), Color(0xFF0E2A6B), Color(0xFF0B1426)))
+/** Same diagonal red gradient as the logo tile. */
+val HeaderGradient = Brush.linearGradient(listOf(Color(0xFFDE5253), Color(0xFFC73134), Color(0xFFA2131A)))
 
 private val Light = lightColorScheme(
-    primary = SilaBlue,
+    primary = SamRed,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE6FF),
-    onPrimaryContainer = Color(0xFF0A2A6B),
-    secondary = Color(0xFF00A3A3),
-    background = Color(0xFFF3F6FC),
+    primaryContainer = Color(0xFFFFDAD7),
+    onPrimaryContainer = Color(0xFF5C0A0E),
+    secondary = Color(0xFF8C4A4A),
+    secondaryContainer = Color(0xFFFFE4E1),
+    tertiary = Color(0xFF7A5900),
+    background = Color(0xFFF8F6F6),
+    onBackground = Color(0xFF221A1A),
     surface = Color.White,
-    surfaceVariant = Color(0xFFE9EEF7),
-    onSurfaceVariant = Color(0xFF55607A),
-    error = SilaRed,
+    onSurface = Color(0xFF221A1A),
+    surfaceVariant = Color(0xFFF3E9E8),
+    onSurfaceVariant = Color(0xFF6B5655),
+    outline = Color(0xFFD7C3C1),
+    error = Color(0xFFB3261E),
 )
 
 private val Dark = darkColorScheme(
-    primary = SilaBlueLight,
-    onPrimary = Color(0xFF001A4D),
-    primaryContainer = Color(0xFF1A3A80),
-    onPrimaryContainer = Color(0xFFDCE6FF),
-    secondary = Color(0xFF4FD1C5),
+    primary = SamRedLight,
+    onPrimary = Color(0xFF5C0A0E),
+    primaryContainer = SamRedDark,
+    onPrimaryContainer = Color(0xFFFFDAD7),
+    secondary = Color(0xFFE7BDB9),
     background = SilaNavy,
-    onBackground = Color(0xFFE7ECF5),
-    surface = Color(0xFF121D33),
-    onSurface = Color(0xFFE7ECF5),
-    surfaceVariant = Color(0xFF1A2742),
-    onSurfaceVariant = Color(0xFFA4B0C8),
-    outline = Color(0xFF33425F),
-    error = Color(0xFFFF8A8A),
+    onBackground = Color(0xFFF1E9E8),
+    surface = Color(0xFF211A1B),
+    onSurface = Color(0xFFF1E9E8),
+    surfaceVariant = Color(0xFF2E2425),
+    onSurfaceVariant = Color(0xFFD1BFBD),
+    outline = Color(0xFF5A4847),
+    error = Color(0xFFFFB4AB),
 )
 
 private val Rounded = Shapes(
@@ -57,7 +67,7 @@ private val Rounded = Shapes(
 )
 
 @Composable
-fun SilaTheme(mode: String = "dark", content: @Composable () -> Unit) {
+fun SilaTheme(mode: String = "light", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     MaterialTheme(colorScheme = if (dark) Dark else Light, shapes = Rounded, content = content)
 }
